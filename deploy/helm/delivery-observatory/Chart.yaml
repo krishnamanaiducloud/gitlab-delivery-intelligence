@@ -1,9 +1,9 @@
 apiVersion: v2
-name: delivery-observatory
-description: Explainable GitLab delivery intelligence for Kubernetes platforms.
+name: gitlab-lens
+description: GitLab pipelines, schedules, projects, jobs, artifacts, and delivery risk.
 type: application
-version: 0.1.2
-appVersion: "0.1.4"
+version: 0.2.1
+appVersion: "0.2.1"
 kubeVersion: ">=1.25.0-0"
 home: https://github.com/krishnamanaiducloud/gitlab-delivery-intelligence
 sources:
@@ -13,5 +13,5 @@ maintainers:
 annotations:
   artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/images: |
-    - name: delivery-observatory
-      image: docker.io/mohankrishna999/gitlab-delivery-intelligence:0.1.4
+    - name: gitlab-lens
+      image: docker.io/mohankrishna999/gitlab-lens:0.2.1

@@ -6,19 +6,19 @@ The Helm chart in `deploy/helm/delivery-observatory` is designed for Kubernetes
 ## Install
 
 ```sh
-helm upgrade --install delivery-observatory \
+helm upgrade --install gitlab-lens \
   deploy/helm/delivery-observatory \
-  --namespace delivery-observatory \
+  --namespace gitlab-lens \
   --create-namespace
 ```
 
 The same chart is available as an OCI artifact:
 
 ```sh
-helm upgrade --install delivery-observatory \
-  oci://docker.io/mohankrishna999/delivery-observatory \
-  --version 0.1.2 \
-  --namespace delivery-observatory \
+helm upgrade --install gitlab-lens \
+  oci://docker.io/mohankrishna999/gitlab-lens \
+  --version 0.2.1 \
+  --namespace gitlab-lens \
   --create-namespace
 ```
 
@@ -26,16 +26,16 @@ The chart defaults to the production image. Select a debug image explicitly for
 development-only troubleshooting:
 
 ```sh
-helm upgrade --install delivery-observatory \
+helm upgrade --install gitlab-lens \
   deploy/helm/delivery-observatory \
-  --set image.repository=docker.io/mohankrishna999/gitlab-delivery-intelligence-debug \
-  --set image.tag=0.1.4-debug
+  --set image.repository=docker.io/mohankrishna999/gitlab-lens \
+  --set image.tag=0.2.1-debug
 ```
 
 OpenShift can expose the service through a Route:
 
 ```sh
-helm upgrade --install delivery-observatory deploy/helm/delivery-observatory \
+helm upgrade --install gitlab-lens deploy/helm/delivery-observatory \
   --set route.enabled=true
 ```
 

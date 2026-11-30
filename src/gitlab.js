@@ -1,0 +1,165 @@
+import { buildDashboard, calculateRisk } from "./domain.js";
+
+const asArray = (value) => Array.isArray(value) ? value : [];
+const shortSha = (value) => String(value ?? "").slice(0, 7);
+const projectRef = (project) => project.path_with_namespace ?? project.path ?? project.name;
+
+export class GitLabClient {
+  constructor({ baseUrl, token, groupId, historyDays = 30 }) {
+    this.baseUrl = baseUrl.replace(/\/$/, "");
+    this.token = token;
+    this.groupId = groupId;
+    this.historyDays = historyDays;
+  }
+
+  async request(path, options = {}) {
+    const response = await fetch(`${this.baseUrl}/api/v4${path}`, {
+      ...options,
+      headers: { "content-type": "application/json", "private-token": this.token, ...(options.headers ?? {}) }
+    });
+    if (!response.ok) throw new Error(`GitLab API ${response.status} for ${path}`);
+    return response.status === 204 ? null : response.json();
+  }
+
+  listProjects() {
+    return this.request(`/groups/${encodeURIComponent(this.groupId)}/projects?include_subgroups=true&with_shared=false&per_page=100&order_by=last_activity_at&sort=desc`);
+  }
+
+  listPipelines(projectId) {
+    const updatedAfter = new Date(Date.now() - Math.max(1, this.historyDays) * 86_400_000).toISOString();
+    return this.request(`/projects/${encodeURIComponent(projectId)}/pipelines?per_page=50&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(updatedAfter)}`);
+  }
+
+  listSchedules(projectId) {
+    return this.request(`/projects/${encodeURIComponent(projectId)}/pipeline_schedules`);
+  }
+
+  listBranches(projectId) {
+    return this.request(`/projects/${encodeURIComponent(projectId)}/repository/branches?per_page=100&order_by=updated`);
+  }
+
+  listJobs(projectId) {
+    return this.request(`/projects/${encodeURIComponent(projectId)}/jobs?per_page=100&order_by=updated_at&sort=desc`);
+  }
+
+  pipelineAction(projectId, pipelineId, action) {
+    const allowed = { retry: "retry", cancel: "cancel" };
+    if (!allowed[action]) throw new Error("Unsupported pipeline action");
+    return this.request(`/projects/${encodeURIComponent(projectId)}/pipelines/${encodeURIComponent(pipelineId)}/${allowed[action]}`, { method: "POST" });
+  }
+
+  scheduleAction(projectId, scheduleId, action) {
+    const allowed = { play: "play", takeOwnership: "take_ownership" };
+    if (!allowed[action]) throw new Error("Unsupported schedule action");
+    return this.request(`/projects/${encodeURIComponent(projectId)}/pipeline_schedules/${encodeURIComponent(scheduleId)}/${allowed[action]}`, { method: "POST" });
+  }
+
+  async downloadArtifact(projectId, jobId) {
+    const response = await fetch(`${this.baseUrl}/api/v4/projects/${encodeURIComponent(projectId)}/jobs/${encodeURIComponent(jobId)}/artifacts`, { headers: { "private-token": this.token } });
+    if (!response.ok) throw new Error(`GitLab API ${response.status} while downloading artifact`);
+    return { contentType: response.headers.get("content-type") ?? "application/octet-stream", bytes: Buffer.from(await response.arrayBuffer()) };
+  }
+
+  async loadWorkspace() {
+    const sourceProjects = asArray(await this.listProjects());
+    const projects = sourceProjects.map((project) => ({
+      id: String(project.id),
+      name: project.name,
+      path: projectRef(project),
+      namespace: project.namespace?.full_path ?? project.namespace?.name ?? "",
+      defaultBranch: project.default_branch ?? "",
+      visibility: project.visibility ?? "private",
+      lastActivityAt: project.last_activity_at,
+      webUrl: project.web_url
+    }));
+    const records = await Promise.all(sourceProjects.map(async (project, index) => {
+      const projectId = project.id;
+      const [pipelines, schedules, branches, jobs] = await Promise.all([
+        this.listPipelines(projectId).catch(() => []),
+        this.listSchedules(projectId).catch(() => []),
+        this.listBranches(projectId).catch(() => []),
+        this.listJobs(projectId).catch(() => [])
+      ]);
+      const projectName = projects[index]?.name ?? project.name;
+      const normalizedPipelines = asArray(pipelines).map((pipeline) => ({
+        id: `gitlab-${projectId}-${pipeline.id}`,
+        projectId: String(projectId),
+        pipelineId: pipeline.id,
+        project: projectName,
+        branch: pipeline.ref ?? "",
+        status: pipeline.status ?? "unknown",
+        durationSec: Math.round(pipeline.duration ?? 0),
+        startedAt: pipeline.updated_at ?? pipeline.created_at,
+        changedFiles: 0,
+        failedTests: pipeline.status === "failed" ? 1 : 0,
+        flakyTests: 0,
+        vulnerabilities: { critical: 0, high: 0 },
+        deploys: 0,
+        owner: project.namespace?.full_path ?? "GitLab",
+        commit: shortSha(pipeline.sha),
+        failureSignature: null,
+        webUrl: pipeline.web_url,
+        risk: calculateRisk({ status: pipeline.status, failedTests: pipeline.status === "failed" ? 1 : 0, flakyTests: 0, vulnerabilities: { critical: 0, high: 0 }, durationSec: pipeline.duration ?? 0, changedFiles: 0 })
+      }));
+      const normalizedSchedules = asArray(schedules).map((schedule) => ({
+        id: `gitlab-${projectId}-schedule-${schedule.id}`,
+        scheduleId: schedule.id,
+        projectId: String(projectId),
+        project: projectName,
+        description: schedule.description ?? "Pipeline schedule",
+        ref: schedule.ref ?? "",
+        cron: schedule.cron ?? "",
+        active: Boolean(schedule.active),
+        nextRunAt: schedule.next_run_at,
+        lastPipelineStatus: schedule.last_pipeline?.status ?? "never",
+        owner: schedule.owner?.name ?? schedule.owner?.username ?? "Unassigned",
+        webUrl: project.web_url
+      }));
+      const normalizedBranches = asArray(branches).map((branch) => ({
+        id: `gitlab-${projectId}-branch-${branch.name}`,
+        projectId: String(projectId),
+        project: projectName,
+        name: branch.name,
+        commit: shortSha(branch.commit?.id),
+        pipelineStatus: "unknown",
+        updatedAt: branch.commit?.committed_date,
+        webUrl: `${project.web_url}/-/tree/${encodeURIComponent(branch.name)}`
+      }));
+      const normalizedJobs = asArray(jobs).map((job) => ({
+        id: `gitlab-${projectId}-job-${job.id}`,
+        jobId: job.id,
+        projectId: String(projectId),
+        project: projectName,
+        name: job.name,
+        stage: job.stage ?? "",
+        status: job.status ?? "unknown",
+        durationSec: Math.round(job.duration ?? 0),
+        runner: job.runner?.description ?? "shared runner",
+        artifacts: job.artifacts?.length ?? 0,
+        startedAt: job.started_at ?? job.created_at,
+        webUrl: job.web_url
+      }));
+      const artifacts = normalizedJobs.flatMap((job) => asArray(jobs.find((item) => item.id === job.jobId)?.artifacts).map((artifact) => ({
+        id: `gitlab-${projectId}-artifact-${job.jobId}-${artifact.filename}`,
+        projectId: String(projectId),
+        project: projectName,
+        job: job.name,
+        jobId: job.jobId,
+        filename: artifact.filename,
+        sizeBytes: artifact.size ?? 0,
+        expireAt: artifact.expire_at,
+        downloadUrl: `/api/artifacts/${encodeURIComponent(`gitlab-${projectId}-artifact-${job.jobId}-${artifact.filename}`)}/download?projectId=${encodeURIComponent(projectId)}&jobId=${encodeURIComponent(job.jobId)}`
+      })));
+      return { normalizedPipelines, normalizedSchedules, normalizedBranches, normalizedJobs, artifacts };
+    }));
+    const pipelines = records.flatMap((record) => record.normalizedPipelines);
+    return {
+      dashboard: buildDashboard(pipelines),
+      projects,
+      schedules: records.flatMap((record) => record.normalizedSchedules),
+      branches: records.flatMap((record) => record.normalizedBranches),
+      jobs: records.flatMap((record) => record.normalizedJobs),
+      artifacts: records.flatMap((record) => record.artifacts)
+    };
+  }
+}

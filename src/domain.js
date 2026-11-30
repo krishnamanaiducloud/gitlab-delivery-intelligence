@@ -193,3 +193,48 @@ export function createSimulatedPipeline(sequence) {
     failureSignature: null
   };
 }
+
+export const demoProjects = [
+  { id: "project-101", name: "payments-api", path: "payments-api", namespace: "commerce", defaultBranch: "main", visibility: "private", lastActivityAt: minutesAgo(18) },
+  { id: "project-102", name: "checkout-web", path: "checkout-web", namespace: "commerce", defaultBranch: "main", visibility: "private", lastActivityAt: minutesAgo(41) },
+  { id: "project-103", name: "customer-profile", path: "customer-profile", namespace: "identity", defaultBranch: "main", visibility: "internal", lastActivityAt: minutesAgo(9) },
+  { id: "project-104", name: "order-events", path: "order-events", namespace: "fulfillment", defaultBranch: "main", visibility: "private", lastActivityAt: minutesAgo(67) }
+];
+
+export const demoSchedules = [
+  { id: "schedule-101", projectId: "project-101", project: "payments-api", description: "Nightly integration", ref: "main", cron: "0 2 * * *", active: true, nextRunAt: minutesAgo(-420), lastPipelineStatus: "success", owner: "Platform" },
+  { id: "schedule-102", projectId: "project-102", project: "checkout-web", description: "Browser contract", ref: "main", cron: "*/30 * * * *", active: true, nextRunAt: minutesAgo(-22), lastPipelineStatus: "failed", owner: "Commerce" },
+  { id: "schedule-103", projectId: "project-103", project: "customer-profile", description: "Weekly dependency audit", ref: "main", cron: "0 5 * * 1", active: false, nextRunAt: null, lastPipelineStatus: "canceled", owner: "Identity" }
+];
+
+export const demoBranches = [
+  { id: "branch-101-main", projectId: "project-101", project: "payments-api", name: "main", commit: "a82f91c", pipelineStatus: "success", updatedAt: minutesAgo(18) },
+  { id: "branch-102-feature", projectId: "project-102", project: "checkout-web", name: "feat/express-pay", commit: "c144e0b", pipelineStatus: "failed", updatedAt: minutesAgo(41) },
+  { id: "branch-102-main", projectId: "project-102", project: "checkout-web", name: "main", commit: "974de13", pipelineStatus: "failed", updatedAt: minutesAgo(102) },
+  { id: "branch-103-main", projectId: "project-103", project: "customer-profile", name: "main", commit: "f0a98d2", pipelineStatus: "running", updatedAt: minutesAgo(9) },
+  { id: "branch-104-release", projectId: "project-104", project: "order-events", name: "release/2026.11", commit: "6bc11f4", pipelineStatus: "success", updatedAt: minutesAgo(67) }
+];
+
+export const demoJobs = [
+  { id: "job-101", projectId: "project-102", project: "checkout-web", name: "browser-contract", stage: "test", status: "failed", durationSec: 312, runner: "linux-x86", artifacts: 1, startedAt: minutesAgo(42) },
+  { id: "job-102", projectId: "project-102", project: "checkout-web", name: "unit-tests", stage: "test", status: "success", durationSec: 88, runner: "linux-x86", artifacts: 0, startedAt: minutesAgo(43) },
+  { id: "job-103", projectId: "project-101", project: "payments-api", name: "deploy-production", stage: "deploy", status: "success", durationSec: 74, runner: "kubernetes", artifacts: 0, startedAt: minutesAgo(19) },
+  { id: "job-104", projectId: "project-103", project: "customer-profile", name: "build", stage: "build", status: "running", durationSec: 392, runner: "linux-arm64", artifacts: 1, startedAt: minutesAgo(9) }
+];
+
+export const demoArtifacts = [
+  { id: "artifact-101", projectId: "project-102", project: "checkout-web", job: "browser-contract", filename: "playwright-report.zip", sizeBytes: 1840000, expireAt: minutesAgo(-10080), downloadUrl: "#" },
+  { id: "artifact-102", projectId: "project-103", project: "customer-profile", job: "build", filename: "customer-profile.tar.gz", sizeBytes: 12400000, expireAt: minutesAgo(-2880), downloadUrl: "#" },
+  { id: "artifact-103", projectId: "project-101", project: "payments-api", job: "unit-tests", filename: "coverage.xml", sizeBytes: 284000, expireAt: minutesAgo(-4320), downloadUrl: "#" }
+];
+
+export function buildDemoWorkspace(pipelines) {
+  return {
+    dashboard: buildDashboard(pipelines),
+    projects: demoProjects,
+    schedules: demoSchedules,
+    branches: demoBranches,
+    jobs: demoJobs,
+    artifacts: demoArtifacts
+  };
+}

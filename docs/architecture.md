@@ -1,13 +1,13 @@
-# Delivery Observatory architecture
+# GitLab Lens architecture
 
 ## Intent
 
-Delivery Observatory is an independent delivery-intelligence product. It is not a re-skin of a project dashboard: its primary object is the delivery decision, not the pipeline row.
+GitLab Lens is an independent GitLab workspace. It combines practical CI visibility with delivery-risk explanations and promotion controls.
 
 ## First vertical slice
 
 ```text
-GitLab event adapter (planned)
+GitLab API adapter (configured)
           |
           v
   normalized delivery events
@@ -19,7 +19,7 @@ GitLab event adapter (planned)
   explainable dashboard + policy controls
 ```
 
-The current release uses an in-memory event source so the decision model and user experience can be evaluated without credentials. The HTTP boundary is intentionally small: `/api/dashboard`, `/api/health`, and `/api/simulate`.
+Demo mode uses an in-memory event source. GitLab mode reads the configured group and normalizes projects, pipelines, schedules, branches, jobs, and artifacts. The HTTP boundary includes `/api/workspace`, `/api/dashboard`, `/api/projects`, `/api/schedules`, `/api/branches`, `/api/jobs`, `/api/artifacts`, and action endpoints.
 
 ## Decision model
 

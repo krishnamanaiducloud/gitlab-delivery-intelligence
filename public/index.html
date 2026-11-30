@@ -3,41 +3,35 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Delivery Observatory turns GitLab pipeline activity into explainable delivery-risk signals." />
-    <title>Delivery Observatory</title>
+    <meta name="description" content="GitLab Lens provides pipelines, schedules, projects, jobs, artifacts, and delivery risk in one view." />
+    <title>GitLab Lens</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <div class="shell">
       <aside class="sidebar">
-        <div class="brand"><span class="brand-mark">◒</span><span>delivery<br /><strong>observatory</strong></span></div>
+        <div class="brand"><span class="brand-mark">◉</span><span>gitlab<br /><strong>lens</strong></span></div>
         <div class="workspace-label">WORKSPACE</div>
         <button class="workspace active"><span class="workspace-dot"></span>Platform engineering <span>⌄</span></button>
         <nav aria-label="Primary navigation">
-          <a class="nav-link active" href="#overview"><span>▦</span>Overview</a>
-          <a class="nav-link" href="#pipelines"><span>⌁</span>Pipeline stream</a>
-          <a class="nav-link" href="#failures"><span>◌</span>Failure clusters <em id="nav-alert-count">2</em></a>
-          <a class="nav-link" href="#controls"><span>◇</span>Delivery controls</a>
+          <a class="nav-link active" href="#overview" data-view="overview"><span>▦</span>Overview</a>
+          <a class="nav-link" href="#pipelines" data-view="pipelines"><span>⌁</span>Pipelines</a>
+          <a class="nav-link" href="#schedules" data-view="schedules"><span>◷</span>Schedules</a>
+          <a class="nav-link" href="#projects" data-view="projects"><span>◇</span>Projects</a>
+          <a class="nav-link" href="#branches" data-view="branches"><span>⑂</span>Branches</a>
+          <a class="nav-link" href="#jobs" data-view="jobs"><span>▤</span>Jobs</a>
+          <a class="nav-link" href="#artifacts" data-view="artifacts"><span>□</span>Artifacts</a>
+          <a class="nav-link" href="#failures" data-view="overview"><span>!</span>Risk clusters <em id="nav-alert-count">0</em></a>
         </nav>
-        <div class="sidebar-footer">
-          <div class="signal"><span class="pulse"></span>Ingestion healthy</div>
-          <div class="version">v0.1.4 · local decision engine</div>
-        </div>
+        <div class="sidebar-footer"><div class="signal"><span class="pulse"></span>Ingestion healthy</div><div class="version">v0.2.0 · GitLab Lens</div></div>
       </aside>
 
       <main class="main" id="overview">
-        <header class="topbar">
-          <div><p class="eyebrow">MONDAY, 30 NOV 2026</p><h1>Good morning, Mohan</h1></div>
-          <div class="top-actions"><button class="icon-button" title="Notifications">♧<span class="notification-dot"></span></button><div class="avatar">MP</div></div>
-        </header>
-
-        <section class="hero-row">
-          <div><p class="eyebrow accent">DELIVERY CONTROL PLANE</p><h2>See the signal before it becomes an incident.</h2><p class="hero-copy">A compact view of pipeline health, change risk, and repeat failure patterns across your delivery system.</p></div>
-          <button id="simulate-event" class="primary-button">＋ Simulate event</button>
-        </section>
+        <header class="topbar"><div><p class="eyebrow">GITLAB DELIVERY WORKSPACE</p><h1>Good morning, Mohan</h1></div><div class="top-actions"><button class="icon-button" title="Notifications">♧</button><div class="avatar">MP</div></div></header>
+        <section class="hero-row"><div><p class="eyebrow accent">GITLAB LENS</p><h2>Every delivery signal in one place.</h2><p class="hero-copy">Pipelines, schedules, projects, jobs, artifacts, and explainable risk without switching tabs.</p></div><button id="simulate-event" class="primary-button">+ Simulate event</button></section>
 
         <section class="metric-grid" aria-label="Delivery metrics">
-          <article class="metric-card"><div class="metric-top"><span>Success rate</span><span class="metric-icon green">↗</span></div><strong id="success-rate">—</strong><span class="metric-note good">Last 24 completed runs</span><div class="sparkline green-lines"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
+          <article class="metric-card"><div class="metric-top"><span>Success rate</span><span class="metric-icon green">↗</span></div><strong id="success-rate">—</strong><span class="metric-note good">Completed pipelines</span><div class="sparkline green-lines"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
           <article class="metric-card"><div class="metric-top"><span>Active now</span><span class="metric-icon blue">◉</span></div><strong id="active-count">—</strong><span class="metric-note">Pipelines in flight</span><div class="progress"><span id="active-progress"></span></div></article>
           <article class="metric-card"><div class="metric-top"><span>Risk alerts</span><span class="metric-icon red">!</span></div><strong id="risk-count">—</strong><span class="metric-note danger">Needs attention</span><div class="risk-bar"><span id="risk-progress"></span></div></article>
           <article class="metric-card"><div class="metric-top"><span>Median cycle</span><span class="metric-icon violet">◷</span></div><strong id="median-cycle">—</strong><span class="metric-note">Across completed runs</span><div class="sparkline violet-lines"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
@@ -45,23 +39,20 @@
 
         <section class="content-grid">
           <article class="panel pipeline-panel" id="pipelines">
-            <div class="panel-heading"><div><h3>Pipeline stream</h3><p>Live delivery activity with explainable risk scoring.</p></div><button class="ghost-button" id="refresh">↻ Refresh</button></div>
-            <div class="filters"><label class="search"><span>⌕</span><input id="search" placeholder="Search projects or branches" /></label><select id="status-filter" aria-label="Filter by status"><option value="all">All statuses</option><option value="success">Success</option><option value="running">Running</option><option value="failed">Failed</option><option value="canceled">Canceled</option></select></div>
-            <div class="table-wrap"><table><thead><tr><th>PROJECT / BRANCH</th><th>STATUS</th><th>RISK</th><th>DURATION</th><th>CHANGE</th><th></th></tr></thead><tbody id="pipeline-rows"></tbody></table></div>
-            <div class="table-footer"><span id="pipeline-count">Showing —</span><span class="stream-status"><span class="pulse"></span>Updated just now</span></div>
+            <div class="panel-heading"><div><h3 id="table-title">Pipelines</h3><p id="table-subtitle">Loading GitLab workspace…</p></div><button class="ghost-button" id="refresh">↻ Refresh</button></div>
+            <div class="filters"><label class="search"><span>⌕</span><input id="search" placeholder="Search projects, branches, jobs, or files" /></label><select id="status-filter" aria-label="Filter by status"><option value="all">All statuses</option></select></div>
+            <div id="notice" class="notice" role="status"></div>
+            <div class="table-wrap"><table><thead><tr id="table-head"></tr></thead><tbody id="table-rows"></tbody></table></div>
+            <div class="table-footer"><span id="table-count">Showing —</span><span class="stream-status"><span class="pulse"></span>Updated live</span></div>
           </article>
-
-          <aside class="panel insight-panel" id="controls">
-            <div class="panel-heading"><div><h3>Decision trace</h3><p id="trace-subtitle">Select a pipeline to inspect its signal.</p></div><span class="trace-icon">✦</span></div>
-            <div id="decision-trace" class="empty-trace"><div class="trace-orb">◈</div><p>Risk is not a black box.</p><span>Choose a pipeline to see the factors behind its recommendation.</span></div>
-          </aside>
+          <aside class="panel insight-panel" id="controls"><div class="panel-heading"><div><h3>Decision trace</h3><p id="detail-subtitle">Select a pipeline to inspect its signal.</p></div><span class="trace-icon">✦</span></div><div id="detail-content"><div class="empty-trace"><div class="trace-orb">◈</div><p>Risk is not a black box.</p><span>Choose a pipeline to see the factors behind its recommendation.</span></div></div></aside>
         </section>
 
         <section class="bottom-grid" id="failures">
-          <article class="panel"><div class="panel-heading"><div><h3>Repeat failure clusters</h3><p>Patterns worth fixing once, not retrying forever.</p></div><a href="#pipelines" class="text-link">View stream →</a></div><div id="failure-clusters" class="cluster-list"></div></article>
+          <article class="panel"><div class="panel-heading"><div><h3>Repeat failure clusters</h3><p>Patterns worth fixing once, not retrying forever.</p></div><a href="#pipelines" class="text-link" data-view="pipelines">View pipelines →</a></div><div id="failure-clusters" class="cluster-list"></div></article>
           <article class="panel controls-card"><div class="panel-heading"><div><h3>Delivery controls</h3><p>Guardrails currently in effect.</p></div><span class="shield">⌑</span></div><div class="control-row"><span><b>Critical CVE gate</b><small>Stops promotion on critical findings</small></span><span class="toggle on">●</span></div><div class="control-row"><span><b>Flaky test quarantine</b><small>Labels repeat offenders for review</small></span><span class="toggle on">●</span></div><div class="control-row"><span><b>Change-risk review</b><small>Required for high-risk releases</small></span><span class="toggle on">●</span></div></article>
         </section>
-        <footer class="footer"><span>Delivery Observatory · Explainable by default</span><span>Data source: GitLab event adapter · <a href="/api/health">health</a></span></footer>
+        <footer class="footer"><span>GitLab Lens · simple visibility for GitLab delivery</span><span>GitLab adapter · <a href="/api/health">health</a></span></footer>
       </main>
     </div>
     <script type="module" src="/app.js"></script>

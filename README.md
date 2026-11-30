@@ -1,8 +1,8 @@
-# Delivery Observatory
+# GitLab Lens
 
-Delivery Observatory is an event-aware delivery intelligence platform for GitLab teams. It turns pipeline activity into explainable risk signals, repeat-failure clusters, and promotion recommendations.
+GitLab Lens is a simple, independent GitLab workspace for pipelines, schedules, projects, branches, jobs, artifacts, and explainable delivery risk.
 
-This repository is a new implementation with its own domain model and UI. The first release is a deliberately small, credential-free vertical slice that can be demonstrated locally and extended with a GitLab event adapter.
+The application runs in demo mode without credentials and switches to GitLab mode when `GITLAB_BASE_URL`, `GITLAB_TOKEN`, and `GITLAB_GROUP_ID` are configured.
 
 ## What is different
 
@@ -30,11 +30,26 @@ npm start
 
 Open <http://localhost:8080>.
 
+## Connect to GitLab
+
+Without configuration, GitLab Lens uses safe demo data. To connect a GitLab group,
+provide the API URL, a read-capable personal/project token, and the group ID:
+
+```sh
+GITLAB_BASE_URL=https://gitlab.example.com \
+GITLAB_TOKEN=glpat-... \
+GITLAB_GROUP_ID=12345 \
+npm start
+```
+
+The token is used server-side only and is never returned by `/api/config` or the UI.
+GitLab mode loads projects, pipelines, schedules, branches, jobs, and artifacts.
+
 ## Run with Docker
 
 ```sh
-docker build -t delivery-observatory:dev .
-docker run --rm -p 8080:8080 delivery-observatory:dev
+docker build -t gitlab-lens:dev .
+docker run --rm -p 8080:8080 gitlab-lens:dev
 ```
 
 The production image uses the tested, non-root Distroless Node 24 runtime. It contains
@@ -55,8 +70,8 @@ The repository provides two explicit image contracts:
 Published images:
 
 ```text
-docker.io/mohankrishna999/gitlab-delivery-intelligence:0.1.4
-docker.io/mohankrishna999/gitlab-delivery-intelligence:0.1.4-debug
+docker.io/mohankrishna999/gitlab-lens:0.2.1
+docker.io/mohankrishna999/gitlab-lens:0.2.1-debug
 ```
 
 Both variants were tested with Trivy (zero findings) and Grype with `--only-fixed`
@@ -68,10 +83,10 @@ The chart supports kind, EKS, upstream Kubernetes, and OpenShift. It defaults to
 non-root, read-only deployment and has an opt-in OpenShift Route:
 
 ```sh
-helm upgrade --install delivery-observatory \
-  oci://docker.io/mohankrishna999/delivery-observatory \
-  --version 0.1.2 \
-  --namespace delivery-observatory \
+helm upgrade --install gitlab-lens \
+  oci://docker.io/mohankrishna999/gitlab-lens \
+  --version 0.2.1 \
+  --namespace gitlab-lens \
   --create-namespace
 ```
 

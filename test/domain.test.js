@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildDashboard, calculateRisk, demoPipelines } from "../src/domain.js";
+import { buildDashboard, buildDemoWorkspace, calculateRisk, demoPipelines } from "../src/domain.js";
 
 test("high-risk pipelines expose the reasons behind their score", () => {
   const risk = calculateRisk(demoPipelines[4]);
@@ -21,4 +21,13 @@ test("dashboard groups repeated failure signatures", () => {
   assert.equal(dashboard.failureClusters[0].signature, "browser-contract / checkout-total");
   assert.equal(dashboard.failureClusters[0].count, 2);
   assert.equal(dashboard.metrics.deployments, 2);
+});
+
+test("workspace includes the GitLab dashboard feature collections", () => {
+  const workspace = buildDemoWorkspace(demoPipelines);
+  assert.equal(workspace.projects.length, 4);
+  assert.equal(workspace.schedules.length, 3);
+  assert.equal(workspace.branches.length, 5);
+  assert.equal(workspace.jobs.length, 4);
+  assert.equal(workspace.artifacts.length, 3);
 });

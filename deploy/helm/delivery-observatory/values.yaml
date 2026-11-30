@@ -1,9 +1,9 @@
 replicaCount: 2
 
 image:
-  repository: docker.io/mohankrishna999/gitlab-delivery-intelligence
-  tag: "0.1.4"
-  digest: "sha256:ed44e975007f7ccbe6214d2d1325dd346b359ccbb144d6c402eaa0454ff79f73"
+  repository: docker.io/mohankrishna999/gitlab-lens
+  tag: "0.2.1"
+  digest: "sha256:5284ca17a51eaab043f50dbc546e5ed74fcae79302aa7b173149adc086336325"
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
@@ -41,7 +41,7 @@ ingress:
   className: ""
   annotations: {}
   hosts:
-    - host: delivery-observatory.example.com
+    - host: gitlab-lens.example.com
       paths:
         - path: /
           pathType: Prefix
