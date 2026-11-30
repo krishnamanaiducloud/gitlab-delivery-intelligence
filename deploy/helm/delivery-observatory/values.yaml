@@ -3,7 +3,7 @@ replicaCount: 2
 image:
   repository: docker.io/mohankrishna999/gitlab-delivery-intelligence
   tag: "0.1.4"
-  digest: ""
+  digest: "sha256:ed44e975007f7ccbe6214d2d1325dd346b359ccbb144d6c402eaa0454ff79f73"
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []

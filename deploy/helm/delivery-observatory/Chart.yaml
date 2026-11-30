@@ -2,7 +2,7 @@ apiVersion: v2
 name: delivery-observatory
 description: Explainable GitLab delivery intelligence for Kubernetes platforms.
 type: application
-version: 0.1.1
+version: 0.1.2
 appVersion: "0.1.4"
 kubeVersion: ">=1.25.0-0"
 home: https://github.com/krishnamanaiducloud/gitlab-delivery-intelligence

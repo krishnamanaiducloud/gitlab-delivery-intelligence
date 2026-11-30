@@ -70,7 +70,7 @@ non-root, read-only deployment and has an opt-in OpenShift Route:
 ```sh
 helm upgrade --install delivery-observatory \
   oci://docker.io/mohankrishna999/delivery-observatory \
-  --version 0.1.1 \
+  --version 0.1.2 \
   --namespace delivery-observatory \
   --create-namespace
 ```
