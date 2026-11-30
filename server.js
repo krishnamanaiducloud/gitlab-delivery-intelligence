@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildDemoWorkspace, buildDashboard, createSimulatedPipeline, demoPipelines } from "./src/domain.js";
 import { createConfiguredProviders, mergeWorkspaces } from "./src/providers.js";
+import { normalizeCanonicalEvent, validateCanonicalEvent } from "./src/ingest.js";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const publicRoot = path.join(root, "public");
@@ -16,6 +17,7 @@ const cacheTtlSeconds = Number(process.env.DELIVERY_CACHE_TTL_SECONDS ?? process
 let workspaceCache = null;
 let pipelines = [...demoPipelines];
 let sequence = 1900;
+let ingestedWorkspaces = [];
 
 const contentTypes = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml" };
 
@@ -40,12 +42,12 @@ function readBody(request) {
 }
 
 async function getWorkspace() {
-  if (remoteEnabled) {
+  if (remoteEnabled || ingestedWorkspaces.length) {
     if (workspaceCache && workspaceCache.expiresAt > Date.now()) return workspaceCache.value;
     const results = await Promise.allSettled(providers.map((provider) => provider.loadWorkspace()));
     const workspaces = results.filter((result) => result.status === "fulfilled").map((result) => result.value);
-    if (!workspaces.length) throw new Error(results.map((result) => result.reason?.message ?? "provider failed").join("; "));
-    const value = mergeWorkspaces(workspaces, providers);
+    if (!workspaces.length && !ingestedWorkspaces.length) throw new Error(results.map((result) => result.reason?.message ?? "provider failed").join("; "));
+    const value = mergeWorkspaces([...workspaces, ...ingestedWorkspaces], providers, ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean));
     value.providerErrors = results.map((result, index) => result.status === "rejected" ? { provider: providers[index].provider, error: result.reason?.message ?? "provider failed" } : null).filter(Boolean);
     workspaceCache = { value, expiresAt: Date.now() + Math.max(5, cacheTtlSeconds) * 1000 };
     return value;
@@ -67,9 +69,23 @@ async function serveStatic(response, pathname) {
 }
 
 async function handleApi(request, response, url) {
-  if (request.method === "GET" && url.pathname === "/api/health") return writeJson(response, 200, { status: "ok", service: "gitlab-lens", version, mode: remoteEnabled ? "providers" : "demo", providers: providers.map((provider) => provider.provider) });
+  if (request.method === "GET" && url.pathname === "/api/health") return writeJson(response, 200, { status: "ok", service: "gitlab-lens", version, mode: remoteEnabled || ingestedWorkspaces.length ? "providers" : "demo", providers: [...new Set([...providers.map((provider) => provider.provider), ...ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)])] });
   if (request.method === "GET" && url.pathname === "/api/config") {
-    return writeJson(response, 200, { mode: remoteEnabled ? "providers" : "demo", providers: providers.map((provider) => provider.provider), cacheTtlSeconds, pipelineHistoryDays: Number(process.env.PIPELINE_HISTORY_DAYS ?? process.env.GITLAB_PIPELINE_HISTORY_DAYS ?? 30), features: ["pipelines", "schedules", "projects", "branches", "jobs", "artifacts", "sorting", "filtering", "pipeline-actions", "schedule-actions", "artifact-downloads", "multi-provider-aggregation"] });
+    return writeJson(response, 200, { mode: remoteEnabled || ingestedWorkspaces.length ? "providers" : "demo", providers: [...new Set([...providers.map((provider) => provider.provider), ...ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)])], cacheTtlSeconds, pipelineHistoryDays: Number(process.env.PIPELINE_HISTORY_DAYS ?? process.env.GITLAB_PIPELINE_HISTORY_DAYS ?? 30), features: ["pipelines", "schedules", "projects", "branches", "jobs", "artifacts", "sorting", "filtering", "pipeline-actions", "schedule-actions", "artifact-downloads", "multi-provider-aggregation", "universal-canonical-ingestion"] });
+  }
+  const ingestMatch = url.pathname.match(/^\/api\/(?:ingest|webhooks)\/([^/]+)$/);
+  if (request.method === "POST" && ingestMatch) {
+    const configuredSecret = process.env.DELIVERY_INGEST_SECRET;
+    const suppliedSecret = request.headers["x-delivery-secret"] ?? String(request.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
+    if (configuredSecret && suppliedSecret !== configuredSecret) return writeJson(response, 401, { error: "Invalid ingestion secret" });
+    const body = await readBody(request);
+    const validationError = validateCanonicalEvent(body);
+    if (validationError) return writeJson(response, 400, { error: validationError });
+    const workspace = normalizeCanonicalEvent(ingestMatch[1], body);
+    const pipelineKey = workspace.dashboard.pipelines[0].id;
+    ingestedWorkspaces = [workspace, ...ingestedWorkspaces.filter((item) => item.dashboard?.pipelines?.[0]?.id !== pipelineKey)].slice(0, 500);
+    workspaceCache = null;
+    return writeJson(response, 202, { accepted: true, provider: workspace.dashboard.pipelines[0].provider, pipelineId: pipelineKey });
   }
   if (request.method === "GET" && url.pathname.match(/^\/api\/artifacts\/[^/]+\/download$/)) {
     const provider = providerMap.get(url.searchParams.get("provider") ?? "gitlab");

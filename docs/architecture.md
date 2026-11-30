@@ -7,7 +7,7 @@ GitLab Lens is an independent, provider-neutral delivery workspace. It combines 
 ## First vertical slice
 
 ```text
-GitLab CI / GitHub Actions / Jenkins adapters
+GitLab CI / GitHub Actions / Jenkins adapters + canonical webhook ingestion
           |
           v
   normalized delivery events
@@ -20,6 +20,12 @@ GitLab CI / GitHub Actions / Jenkins adapters
 ```
 
 Demo mode uses an in-memory event source. Provider mode reads every configured source and normalizes projects, pipelines, schedules or workflows, branches, jobs, artifacts, and supported actions into one workspace. The HTTP boundary includes `/api/workspace`, `/api/dashboard`, `/api/projects`, `/api/schedules`, `/api/branches`, `/api/jobs`, `/api/artifacts`, and provider-aware action endpoints.
+
+Any CI/CD vendor can use `POST /api/ingest/:provider` or
+`POST /api/webhooks/:provider` with the canonical pipeline event shape. This is the
+escape hatch for systems without a built-in adapter and preserves the same UI and
+risk model. The default ingestion buffer is bounded and in-memory; durable queues,
+replay protection, and a persistent event store belong in the production deployment.
 
 ## Decision model
 

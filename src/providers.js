@@ -378,7 +378,7 @@ export function createConfiguredProviders(env = process.env) {
   return [...configured.values()];
 }
 
-export function mergeWorkspaces(workspaces, providers) {
+export function mergeWorkspaces(workspaces, providers, additionalProviders = []) {
   const all = workspaces.filter(Boolean);
   const pipelines = all.flatMap((workspace) => workspace.dashboard?.pipelines ?? []);
   return {
@@ -388,6 +388,6 @@ export function mergeWorkspaces(workspaces, providers) {
     branches: all.flatMap((workspace) => workspace.branches ?? []),
     jobs: all.flatMap((workspace) => workspace.jobs ?? []),
     artifacts: all.flatMap((workspace) => workspace.artifacts ?? []),
-    providers: providers.map((provider) => provider.provider)
+    providers: [...new Set([...providers.map((provider) => provider.provider), ...additionalProviders])]
   };
 }

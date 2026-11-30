@@ -54,6 +54,36 @@ npm start
 
 GitHub can use `GITHUB_ORG` instead of `GITHUB_OWNER`; Jenkins discovers top-level jobs when `JENKINS_JOBS` is omitted. Tokens are used server-side only and are never returned by `/api/config` or the UI. The adapters normalize each provider's pipelines, schedules/workflows, projects, branches, jobs, artifacts, and supported actions into one workspace.
 
+### Any other CI/CD system
+
+Because CI/CD vendors do not share one API, GitLab Lens also exposes a canonical
+ingestion endpoint for every other system: CircleCI, Azure DevOps, Bitbucket,
+Buildkite, TeamCity, Drone, Tekton, Argo Workflows, or an internal pipeline engine
+can publish the same event shape.
+
+```sh
+curl -X POST http://localhost:8080/api/ingest/circleci \
+  -H 'content-type: application/json' \
+  -H 'x-delivery-secret: change-me' \
+  -d '{
+    "pipeline": {
+      "id": "901",
+      "project": "checkout",
+      "branch": "main",
+      "status": "success",
+      "durationSec": 180,
+      "commit": "abcdef123456"
+    },
+    "jobs": [{"id":"test-1","name":"test","status":"success"}],
+    "artifacts": []
+  }'
+```
+
+Set `DELIVERY_INGEST_SECRET` to require the header. Events are normalized into the
+same pipeline, project, branch, job, and artifact model as the built-in adapters.
+The default store is bounded in-memory ingestion; use a queue or database in a
+multi-replica production deployment for durable event history.
+
 ## Run with Docker
 
 ```sh
