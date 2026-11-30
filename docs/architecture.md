@@ -24,8 +24,9 @@ Demo mode uses an in-memory event source. Provider mode reads every configured s
 Any CI/CD vendor can use `POST /api/ingest/:provider` or
 `POST /api/webhooks/:provider` with the canonical pipeline event shape. This is the
 escape hatch for systems without a built-in adapter and preserves the same UI and
-risk model. The default ingestion buffer is bounded and in-memory; durable queues,
-replay protection, and a persistent event store belong in the production deployment.
+risk model. `Idempotency-Key` or `eventId` provides 24-hour replay protection. The
+default ingestion buffer is bounded and in-memory; durable queues and a persistent
+event store belong in a multi-replica production deployment.
 
 ## Decision model
 

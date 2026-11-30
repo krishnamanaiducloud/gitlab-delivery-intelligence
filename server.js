@@ -18,6 +18,7 @@ let workspaceCache = null;
 let pipelines = [...demoPipelines];
 let sequence = 1900;
 let ingestedWorkspaces = [];
+const ingestionKeys = new Map();
 
 const contentTypes = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml" };
 
@@ -83,9 +84,14 @@ async function handleApi(request, response, url) {
     if (validationError) return writeJson(response, 400, { error: validationError });
     const workspace = normalizeCanonicalEvent(ingestMatch[1], body);
     const pipelineKey = workspace.dashboard.pipelines[0].id;
+    const idempotencyKey = String(request.headers["idempotency-key"] ?? body.eventId ?? body.idempotencyKey ?? pipelineKey);
+    const now = Date.now();
+    for (const [key, timestamp] of ingestionKeys) if (now - timestamp > 86_400_000) ingestionKeys.delete(key);
+    if (ingestionKeys.has(`${ingestMatch[1]}:${idempotencyKey}`)) return writeJson(response, 200, { accepted: false, duplicate: true, provider: workspace.dashboard.pipelines[0].provider, pipelineId: pipelineKey });
+    ingestionKeys.set(`${ingestMatch[1]}:${idempotencyKey}`, now);
     ingestedWorkspaces = [workspace, ...ingestedWorkspaces.filter((item) => item.dashboard?.pipelines?.[0]?.id !== pipelineKey)].slice(0, 500);
     workspaceCache = null;
-    return writeJson(response, 202, { accepted: true, provider: workspace.dashboard.pipelines[0].provider, pipelineId: pipelineKey });
+    return writeJson(response, 202, { accepted: true, duplicate: false, provider: workspace.dashboard.pipelines[0].provider, pipelineId: pipelineKey });
   }
   if (request.method === "GET" && url.pathname.match(/^\/api\/artifacts\/[^/]+\/download$/)) {
     const provider = providerMap.get(url.searchParams.get("provider") ?? "gitlab");

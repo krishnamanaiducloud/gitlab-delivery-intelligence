@@ -81,8 +81,10 @@ curl -X POST http://localhost:8080/api/ingest/circleci \
 
 Set `DELIVERY_INGEST_SECRET` to require the header. Events are normalized into the
 same pipeline, project, branch, job, and artifact model as the built-in adapters.
-The default store is bounded in-memory ingestion; use a queue or database in a
-multi-replica production deployment for durable event history.
+Use an `Idempotency-Key` header or `eventId` field for replay-safe delivery; keys
+are retained for 24 hours and duplicate deliveries are acknowledged without
+creating a second record. The default store is bounded in-memory ingestion; use a
+queue or database in a multi-replica production deployment for durable event history.
 
 ## Run with Docker
 
