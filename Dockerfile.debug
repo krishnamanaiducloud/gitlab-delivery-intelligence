@@ -1,0 +1,10 @@
+# Debug flavor: same non-root Node runtime family, with Chainguard's shell and
+# diagnostic utilities. It is intentionally separate from the production image.
+FROM cgr.dev/chainguard/node:latest-dev@sha256:c29ceec5977bc1a11e164ce1799c7295d77055591b136c77ae22eacb840d8825
+WORKDIR /app
+COPY --chown=65532:65532 package.json server.js ./
+COPY --chown=65532:65532 src ./src
+COPY --chown=65532:65532 public ./public
+ENV NODE_ENV=development PORT=8080
+EXPOSE 8080
+CMD ["server.js"]

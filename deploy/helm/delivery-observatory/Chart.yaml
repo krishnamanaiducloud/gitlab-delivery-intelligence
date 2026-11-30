@@ -1,0 +1,17 @@
+apiVersion: v2
+name: delivery-observatory
+description: Explainable GitLab delivery intelligence for Kubernetes platforms.
+type: application
+version: 0.1.1
+appVersion: "0.1.4"
+kubeVersion: ">=1.25.0-0"
+home: https://github.com/krishnamanaiducloud/gitlab-delivery-intelligence
+sources:
+  - https://github.com/krishnamanaiducloud/gitlab-delivery-intelligence
+maintainers:
+  - name: krishnamanaiducloud
+annotations:
+  artifacthub.io/containsSecurityUpdates: "true"
+  artifacthub.io/images: |
+    - name: delivery-observatory
+      image: docker.io/mohankrishna999/gitlab-delivery-intelligence:0.1.4

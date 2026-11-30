@@ -1,0 +1,7 @@
+.git/
+.github/
+.dockerignore
+Dockerfile*
+test/
+node_modules/
+*.tgz

@@ -1,6 +1,6 @@
-# Distroless keeps the runtime contract (Node 22) while removing the shell,
-# package manager, and npm tree that are not needed by this dependency-free app.
-FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:675c532423b908f9e56f9d60a4e62309b63cd2a3175acb90a46b96f7ee68e121
+# Chainguard's Wolfi Node runtime is non-root and contains no shell, package
+# manager, or npm tree in production. The digest is the scanner-verified build.
+FROM cgr.dev/chainguard/node:latest@sha256:7433beeb774f19e8b435f7028d2ceac9866b66b1b19ca90c433f39c44a7f531f
 WORKDIR /app
 COPY --chown=65532:65532 package.json server.js ./
 COPY --chown=65532:65532 src ./src

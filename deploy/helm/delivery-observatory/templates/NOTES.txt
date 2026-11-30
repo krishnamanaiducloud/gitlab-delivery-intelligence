@@ -1,0 +1,8 @@
+Delivery Observatory has been installed.
+
+Kubernetes port-forward:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "delivery-observatory.fullname" . }} 8080:{{ .Values.service.port }}
+
+OpenShift route:
+  Enable with --set route.enabled=true, then run:
+  oc -n {{ .Release.Namespace }} get route {{ include "delivery-observatory.fullname" . }}

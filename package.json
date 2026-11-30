@@ -1,6 +1,6 @@
 {
   "name": "gitlab-delivery-intelligence",
-  "version": "0.1.2",
+  "version": "0.1.4",
   "private": true,
   "description": "An event-aware delivery intelligence dashboard for GitLab teams.",
   "type": "module",
