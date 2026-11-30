@@ -1,0 +1,18 @@
+name: verify
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: node:22-alpine
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm run check
+      - run: npm test
+      - run: node server.js & pid=$!; trap "kill $pid" EXIT; sleep 1; wget -qO- http://127.0.0.1:8080/api/health | grep -q '"status":"ok"'

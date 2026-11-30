@@ -1,0 +1,15 @@
+{
+  "name": "gitlab-delivery-intelligence",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An event-aware delivery intelligence dashboard for GitLab teams.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "check": "node --check server.js && node --check src/domain.js && node --check public/app.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
