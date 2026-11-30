@@ -3,17 +3,16 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildDemoWorkspace, buildDashboard, createSimulatedPipeline, demoPipelines } from "./src/domain.js";
-import { GitLabClient } from "./src/gitlab.js";
+import { createConfiguredProviders, mergeWorkspaces } from "./src/providers.js";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const publicRoot = path.join(root, "public");
 const port = Number(process.env.PORT ?? 8080);
-const version = "0.2.1";
-const gitlabBaseUrl = process.env.GITLAB_BASE_URL ?? "https://gitlab.com";
-const remoteEnabled = Boolean(process.env.GITLAB_TOKEN && process.env.GITLAB_GROUP_ID);
-const gitlabCacheTtlSeconds = Number(process.env.GITLAB_CACHE_TTL_SECONDS ?? 60);
-const gitlabHistoryDays = Number(process.env.GITLAB_PIPELINE_HISTORY_DAYS ?? 30);
-const gitlab = remoteEnabled ? new GitLabClient({ baseUrl: gitlabBaseUrl, token: process.env.GITLAB_TOKEN, groupId: process.env.GITLAB_GROUP_ID, historyDays: gitlabHistoryDays }) : null;
+const version = "0.3.0";
+const providers = createConfiguredProviders();
+const providerMap = new Map(providers.map((provider) => [provider.provider, provider]));
+const remoteEnabled = providers.length > 0;
+const cacheTtlSeconds = Number(process.env.DELIVERY_CACHE_TTL_SECONDS ?? process.env.GITLAB_CACHE_TTL_SECONDS ?? 60);
 let workspaceCache = null;
 let pipelines = [...demoPipelines];
 let sequence = 1900;
@@ -41,10 +40,14 @@ function readBody(request) {
 }
 
 async function getWorkspace() {
-  if (gitlab) {
+  if (remoteEnabled) {
     if (workspaceCache && workspaceCache.expiresAt > Date.now()) return workspaceCache.value;
-    const value = await gitlab.loadWorkspace();
-    workspaceCache = { value, expiresAt: Date.now() + Math.max(5, gitlabCacheTtlSeconds) * 1000 };
+    const results = await Promise.allSettled(providers.map((provider) => provider.loadWorkspace()));
+    const workspaces = results.filter((result) => result.status === "fulfilled").map((result) => result.value);
+    if (!workspaces.length) throw new Error(results.map((result) => result.reason?.message ?? "provider failed").join("; "));
+    const value = mergeWorkspaces(workspaces, providers);
+    value.providerErrors = results.map((result, index) => result.status === "rejected" ? { provider: providers[index].provider, error: result.reason?.message ?? "provider failed" } : null).filter(Boolean);
+    workspaceCache = { value, expiresAt: Date.now() + Math.max(5, cacheTtlSeconds) * 1000 };
     return value;
   }
   return buildDemoWorkspace(pipelines);
@@ -64,17 +67,17 @@ async function serveStatic(response, pathname) {
 }
 
 async function handleApi(request, response, url) {
-  if (request.method === "GET" && url.pathname === "/api/health") return writeJson(response, 200, { status: "ok", service: "gitlab-lens", version, mode: remoteEnabled ? "gitlab" : "demo" });
+  if (request.method === "GET" && url.pathname === "/api/health") return writeJson(response, 200, { status: "ok", service: "gitlab-lens", version, mode: remoteEnabled ? "providers" : "demo", providers: providers.map((provider) => provider.provider) });
   if (request.method === "GET" && url.pathname === "/api/config") {
-    return writeJson(response, 200, { mode: remoteEnabled ? "gitlab" : "demo", baseUrl: gitlabBaseUrl, groupConfigured: Boolean(process.env.GITLAB_GROUP_ID), cacheTtlSeconds: gitlabCacheTtlSeconds, pipelineHistoryDays: gitlabHistoryDays, features: ["pipelines", "schedules", "projects", "branches", "jobs", "artifacts", "sorting", "filtering", "pipeline-actions", "artifact-downloads"] });
+    return writeJson(response, 200, { mode: remoteEnabled ? "providers" : "demo", providers: providers.map((provider) => provider.provider), cacheTtlSeconds, pipelineHistoryDays: Number(process.env.PIPELINE_HISTORY_DAYS ?? process.env.GITLAB_PIPELINE_HISTORY_DAYS ?? 30), features: ["pipelines", "schedules", "projects", "branches", "jobs", "artifacts", "sorting", "filtering", "pipeline-actions", "schedule-actions", "artifact-downloads", "multi-provider-aggregation"] });
   }
   if (request.method === "GET" && url.pathname.match(/^\/api\/artifacts\/[^/]+\/download$/)) {
-    if (!gitlab) return writeJson(response, 409, { error: "Artifact downloads require GitLab configuration" });
-    const projectId = url.searchParams.get("projectId");
-    const jobId = url.searchParams.get("jobId");
-    if (!projectId || !jobId) return writeJson(response, 400, { error: "projectId and jobId are required" });
+    const provider = providerMap.get(url.searchParams.get("provider") ?? "gitlab");
+    if (!provider || typeof provider.downloadArtifact !== "function") return writeJson(response, 409, { error: "This provider does not support artifact downloads" });
+    const item = { provider: provider.provider, projectId: url.searchParams.get("projectId"), jobId: url.searchParams.get("jobId"), artifactId: url.searchParams.get("artifactId"), buildNumber: url.searchParams.get("buildNumber"), artifactPath: url.searchParams.get("artifactPath") };
+    if (!item.projectId || (!item.jobId && !item.artifactId)) return writeJson(response, 400, { error: "projectId and artifact identifier are required" });
     try {
-      const artifact = await gitlab.downloadArtifact(projectId, jobId);
+      const artifact = await provider.downloadArtifact(item);
       response.writeHead(200, { "content-type": artifact.contentType, "content-disposition": "attachment; filename=gitlab-artifact.zip", "cache-control": "no-store" });
       return response.end(artifact.bytes);
     } catch (error) {
@@ -100,9 +103,10 @@ async function handleApi(request, response, url) {
   const pipelineAction = url.pathname.match(/^\/api\/pipelines\/([^/]+)\/(retry|cancel)$/);
   if (request.method === "POST" && pipelineAction) {
     const body = await readBody(request);
-    if (!gitlab) return writeJson(response, 409, { error: "Pipeline actions require GitLab configuration" });
+    const provider = providerMap.get(body.provider ?? "gitlab");
+    if (!provider || typeof provider.pipelineAction !== "function") return writeJson(response, 409, { error: "Pipeline actions require a configured provider" });
     try {
-      const result = await gitlab.pipelineAction(body.projectId, body.pipelineId ?? pipelineAction[1], pipelineAction[2]);
+      const result = await provider.pipelineAction({ ...body, pipelineId: body.pipelineId ?? pipelineAction[1] }, pipelineAction[2]);
       workspaceCache = null;
       return writeJson(response, 200, { status: "ok", result });
     } catch (error) {
@@ -112,10 +116,11 @@ async function handleApi(request, response, url) {
   const scheduleAction = url.pathname.match(/^\/api\/schedules\/([^/]+)\/(play|take-ownership)$/);
   if (request.method === "POST" && scheduleAction) {
     const body = await readBody(request);
-    if (!gitlab) return writeJson(response, 409, { error: "Schedule actions require GitLab configuration" });
+    const provider = providerMap.get(body.provider ?? "gitlab");
+    if (!provider || typeof provider.scheduleAction !== "function") return writeJson(response, 409, { error: "Schedule actions require a configured provider" });
     try {
       const action = scheduleAction[2] === "take-ownership" ? "takeOwnership" : scheduleAction[2];
-      const result = await gitlab.scheduleAction(body.projectId, body.scheduleId ?? scheduleAction[1], action);
+      const result = await provider.scheduleAction({ ...body, scheduleId: body.scheduleId ?? scheduleAction[1] }, action);
       workspaceCache = null;
       return writeJson(response, 200, { status: "ok", result });
     } catch (error) {

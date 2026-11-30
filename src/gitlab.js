@@ -10,6 +10,7 @@ export class GitLabClient {
     this.token = token;
     this.groupId = groupId;
     this.historyDays = historyDays;
+    this.provider = "gitlab";
   }
 
   async request(path, options = {}) {
@@ -42,19 +43,21 @@ export class GitLabClient {
     return this.request(`/projects/${encodeURIComponent(projectId)}/jobs?per_page=100&order_by=updated_at&sort=desc`);
   }
 
-  pipelineAction(projectId, pipelineId, action) {
+  pipelineActionById(projectId, pipelineId, action) {
     const allowed = { retry: "retry", cancel: "cancel" };
     if (!allowed[action]) throw new Error("Unsupported pipeline action");
     return this.request(`/projects/${encodeURIComponent(projectId)}/pipelines/${encodeURIComponent(pipelineId)}/${allowed[action]}`, { method: "POST" });
   }
 
-  scheduleAction(projectId, scheduleId, action) {
+  scheduleActionById(projectId, scheduleId, action) {
     const allowed = { play: "play", takeOwnership: "take_ownership" };
     if (!allowed[action]) throw new Error("Unsupported schedule action");
     return this.request(`/projects/${encodeURIComponent(projectId)}/pipeline_schedules/${encodeURIComponent(scheduleId)}/${allowed[action]}`, { method: "POST" });
   }
 
-  async downloadArtifact(projectId, jobId) {
+  async downloadArtifact(itemOrProjectId, maybeJobId) {
+    const projectId = typeof itemOrProjectId === "object" ? itemOrProjectId.projectId : itemOrProjectId;
+    const jobId = typeof itemOrProjectId === "object" ? itemOrProjectId.jobId : maybeJobId;
     const response = await fetch(`${this.baseUrl}/api/v4/projects/${encodeURIComponent(projectId)}/jobs/${encodeURIComponent(jobId)}/artifacts`, { headers: { "private-token": this.token } });
     if (!response.ok) throw new Error(`GitLab API ${response.status} while downloading artifact`);
     return { contentType: response.headers.get("content-type") ?? "application/octet-stream", bytes: Buffer.from(await response.arrayBuffer()) };
@@ -64,6 +67,8 @@ export class GitLabClient {
     const sourceProjects = asArray(await this.listProjects());
     const projects = sourceProjects.map((project) => ({
       id: String(project.id),
+      provider: this.provider,
+      providerLabel: "GitLab CI",
       name: project.name,
       path: projectRef(project),
       namespace: project.namespace?.full_path ?? project.namespace?.name ?? "",
@@ -83,6 +88,8 @@ export class GitLabClient {
       const projectName = projects[index]?.name ?? project.name;
       const normalizedPipelines = asArray(pipelines).map((pipeline) => ({
         id: `gitlab-${projectId}-${pipeline.id}`,
+        provider: this.provider,
+        providerLabel: "GitLab CI",
         projectId: String(projectId),
         pipelineId: pipeline.id,
         project: projectName,
@@ -103,6 +110,8 @@ export class GitLabClient {
       }));
       const normalizedSchedules = asArray(schedules).map((schedule) => ({
         id: `gitlab-${projectId}-schedule-${schedule.id}`,
+        provider: this.provider,
+        providerLabel: "GitLab CI",
         scheduleId: schedule.id,
         projectId: String(projectId),
         project: projectName,
@@ -117,6 +126,8 @@ export class GitLabClient {
       }));
       const normalizedBranches = asArray(branches).map((branch) => ({
         id: `gitlab-${projectId}-branch-${branch.name}`,
+        provider: this.provider,
+        providerLabel: "GitLab CI",
         projectId: String(projectId),
         project: projectName,
         name: branch.name,
@@ -127,6 +138,8 @@ export class GitLabClient {
       }));
       const normalizedJobs = asArray(jobs).map((job) => ({
         id: `gitlab-${projectId}-job-${job.id}`,
+        provider: this.provider,
+        providerLabel: "GitLab CI",
         jobId: job.id,
         projectId: String(projectId),
         project: projectName,
@@ -141,6 +154,8 @@ export class GitLabClient {
       }));
       const artifacts = normalizedJobs.flatMap((job) => asArray(jobs.find((item) => item.id === job.jobId)?.artifacts).map((artifact) => ({
         id: `gitlab-${projectId}-artifact-${job.jobId}-${artifact.filename}`,
+        provider: this.provider,
+        providerLabel: "GitLab CI",
         projectId: String(projectId),
         project: projectName,
         job: job.name,
@@ -148,7 +163,7 @@ export class GitLabClient {
         filename: artifact.filename,
         sizeBytes: artifact.size ?? 0,
         expireAt: artifact.expire_at,
-        downloadUrl: `/api/artifacts/${encodeURIComponent(`gitlab-${projectId}-artifact-${job.jobId}-${artifact.filename}`)}/download?projectId=${encodeURIComponent(projectId)}&jobId=${encodeURIComponent(job.jobId)}`
+        downloadUrl: `/api/artifacts/${encodeURIComponent(`gitlab-${projectId}-artifact-${job.jobId}-${artifact.filename}`)}/download?provider=gitlab&projectId=${encodeURIComponent(projectId)}&jobId=${encodeURIComponent(job.jobId)}`
       })));
       return { normalizedPipelines, normalizedSchedules, normalizedBranches, normalizedJobs, artifacts };
     }));
@@ -161,5 +176,13 @@ export class GitLabClient {
       jobs: records.flatMap((record) => record.normalizedJobs),
       artifacts: records.flatMap((record) => record.artifacts)
     };
+  }
+
+  pipelineAction(item, action) {
+    return this.pipelineActionById(item.projectId, item.pipelineId, action);
+  }
+
+  scheduleAction(item, action) {
+    return this.scheduleActionById(item.projectId, item.scheduleId, action);
   }
 }

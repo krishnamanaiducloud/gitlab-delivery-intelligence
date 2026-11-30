@@ -1,8 +1,8 @@
 # GitLab Lens
 
-GitLab Lens is a simple, independent GitLab workspace for pipelines, schedules, projects, branches, jobs, artifacts, and explainable delivery risk.
+GitLab Lens is a simple, independent delivery workspace for GitLab CI, GitHub Actions, Jenkins, pipelines, schedules, projects, branches, jobs, artifacts, and explainable delivery risk.
 
-The application runs in demo mode without credentials and switches to GitLab mode when `GITLAB_BASE_URL`, `GITLAB_TOKEN`, and `GITLAB_GROUP_ID` are configured.
+The application runs in demo mode without credentials and switches to provider mode when one or more provider credentials are configured. All configured providers are aggregated into one workspace.
 
 ## What is different
 
@@ -30,7 +30,7 @@ npm start
 
 Open <http://localhost:8080>.
 
-## Connect to GitLab
+## Connect providers
 
 Without configuration, GitLab Lens uses safe demo data. To connect a GitLab group,
 provide the API URL, a read-capable personal/project token, and the group ID:
@@ -42,8 +42,17 @@ GITLAB_GROUP_ID=12345 \
 npm start
 ```
 
-The token is used server-side only and is never returned by `/api/config` or the UI.
-GitLab mode loads projects, pipelines, schedules, branches, jobs, and artifacts.
+To aggregate GitHub Actions and Jenkins as well, configure them in the same process:
+
+```sh
+DELIVERY_PROVIDERS=gitlab,github,jenkins \
+GITHUB_TOKEN=ghp-... GITHUB_OWNER=acme GITHUB_REPOS=acme/api,acme/web \
+JENKINS_BASE_URL=https://jenkins.example.com \
+JENKINS_USER=delivery-reader JENKINS_TOKEN=... JENKINS_JOBS=folder/api,web \
+npm start
+```
+
+GitHub can use `GITHUB_ORG` instead of `GITHUB_OWNER`; Jenkins discovers top-level jobs when `JENKINS_JOBS` is omitted. Tokens are used server-side only and are never returned by `/api/config` or the UI. The adapters normalize each provider's pipelines, schedules/workflows, projects, branches, jobs, artifacts, and supported actions into one workspace.
 
 ## Run with Docker
 
@@ -70,8 +79,8 @@ The repository provides two explicit image contracts:
 Published images:
 
 ```text
-docker.io/mohankrishna999/gitlab-lens:0.2.1
-docker.io/mohankrishna999/gitlab-lens:0.2.1-debug
+docker.io/mohankrishna999/gitlab-lens:0.3.0
+docker.io/mohankrishna999/gitlab-lens:0.3.0-debug
 ```
 
 Both variants were tested with Trivy (zero findings) and Grype with `--only-fixed`
@@ -84,8 +93,8 @@ non-root, read-only deployment and has an opt-in OpenShift Route:
 
 ```sh
 helm upgrade --install gitlab-lens \
-  oci://docker.io/mohankrishna999/gitlab-lens \
-  --version 0.2.1 \
+  oci://docker.io/mohankrishna999/gitlab-lens-helm \
+  --version 0.3.0 \
   --namespace gitlab-lens \
   --create-namespace
 ```

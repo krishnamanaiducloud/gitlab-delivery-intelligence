@@ -2,12 +2,12 @@
 
 ## Intent
 
-GitLab Lens is an independent GitLab workspace. It combines practical CI visibility with delivery-risk explanations and promotion controls.
+GitLab Lens is an independent, provider-neutral delivery workspace. It combines practical CI visibility with delivery-risk explanations and promotion controls.
 
 ## First vertical slice
 
 ```text
-GitLab API adapter (configured)
+GitLab CI / GitHub Actions / Jenkins adapters
           |
           v
   normalized delivery events
@@ -19,7 +19,7 @@ GitLab API adapter (configured)
   explainable dashboard + policy controls
 ```
 
-Demo mode uses an in-memory event source. GitLab mode reads the configured group and normalizes projects, pipelines, schedules, branches, jobs, and artifacts. The HTTP boundary includes `/api/workspace`, `/api/dashboard`, `/api/projects`, `/api/schedules`, `/api/branches`, `/api/jobs`, `/api/artifacts`, and action endpoints.
+Demo mode uses an in-memory event source. Provider mode reads every configured source and normalizes projects, pipelines, schedules or workflows, branches, jobs, artifacts, and supported actions into one workspace. The HTTP boundary includes `/api/workspace`, `/api/dashboard`, `/api/projects`, `/api/schedules`, `/api/branches`, `/api/jobs`, `/api/artifacts`, and provider-aware action endpoints.
 
 ## Decision model
 

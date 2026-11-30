@@ -35,15 +35,15 @@ function statusBadge(status) { return `<span class="status ${escapeHtml(status)}
 function riskBadge(risk) { return `<span class="risk ${escapeHtml(risk?.level ?? "low")}">${escapeHtml(risk?.score ?? 0)} · ${escapeHtml(risk?.level ?? "low")}</span>`; }
 
 const viewDefinitions = {
-  pipelines: { label: "Pipelines", key: "pipelines", columns: ["project", "branch", "status", "risk", "durationSec", "startedAt"] },
-  schedules: { label: "Schedules", key: "schedules", columns: ["project", "description", "ref", "cron", "active", "nextRunAt", "lastPipelineStatus"] },
-  projects: { label: "Projects", key: "projects", columns: ["name", "namespace", "defaultBranch", "visibility", "lastActivityAt"] },
-  branches: { label: "Branches", key: "branches", columns: ["project", "name", "commit", "pipelineStatus", "updatedAt"] },
-  jobs: { label: "Jobs", key: "jobs", columns: ["project", "name", "stage", "status", "durationSec", "runner", "startedAt"] },
-  artifacts: { label: "Artifacts", key: "artifacts", columns: ["project", "job", "filename", "sizeBytes", "expireAt"] }
+  pipelines: { label: "Pipelines", key: "pipelines", columns: ["provider", "project", "branch", "status", "risk", "durationSec", "startedAt"] },
+  schedules: { label: "Schedules", key: "schedules", columns: ["provider", "project", "description", "ref", "cron", "active", "nextRunAt", "lastPipelineStatus"] },
+  projects: { label: "Projects", key: "projects", columns: ["provider", "name", "namespace", "defaultBranch", "visibility", "lastActivityAt"] },
+  branches: { label: "Branches", key: "branches", columns: ["provider", "project", "name", "commit", "pipelineStatus", "updatedAt"] },
+  jobs: { label: "Jobs", key: "jobs", columns: ["provider", "project", "name", "stage", "status", "durationSec", "runner", "startedAt"] },
+  artifacts: { label: "Artifacts", key: "artifacts", columns: ["provider", "project", "job", "filename", "sizeBytes", "expireAt"] }
 };
 
-const columnLabels = { project: "Project", branch: "Branch", status: "Status", risk: "Risk", durationSec: "Duration", startedAt: "Updated", description: "Description", ref: "Ref", cron: "Cron", active: "Active", nextRunAt: "Next run", lastPipelineStatus: "Last pipeline", name: "Name", namespace: "Namespace", defaultBranch: "Default branch", visibility: "Visibility", commit: "Commit", pipelineStatus: "Pipeline", updatedAt: "Updated", stage: "Stage", runner: "Runner", job: "Job", filename: "File", sizeBytes: "Size", expireAt: "Expires" };
+const columnLabels = { provider: "Provider", project: "Project", branch: "Branch", status: "Status", risk: "Risk", durationSec: "Duration", startedAt: "Updated", description: "Description", ref: "Ref", cron: "Cron", active: "Active", nextRunAt: "Next run", lastPipelineStatus: "Last pipeline", name: "Name", namespace: "Namespace", defaultBranch: "Default branch", visibility: "Visibility", commit: "Commit", pipelineStatus: "Pipeline", updatedAt: "Updated", stage: "Stage", runner: "Runner", job: "Job", filename: "File", sizeBytes: "Size", expireAt: "Expires" };
 
 function currentRows() {
   if (!state.workspace) return [];
@@ -73,6 +73,7 @@ function renderMetrics(metrics) {
 }
 
 function renderCell(row, key) {
+  if (key === "provider") return `<span class="provider-badge ${escapeHtml(row.provider ?? "demo")}">${escapeHtml(row.providerLabel ?? row.provider ?? "Demo")}</span>`;
   if (key === "project") return `<strong>${escapeHtml(row.project ?? row.name)}</strong>`;
   if (key === "status" || key === "pipelineStatus" || key === "lastPipelineStatus") return statusBadge(row[key]);
   if (key === "risk") return riskBadge(row.risk);
@@ -135,7 +136,7 @@ async function loadWorkspace() {
 async function performAction(row, action) {
   const isSchedule = state.view === "schedules";
   const endpoint = isSchedule ? `/api/schedules/${encodeURIComponent(row.scheduleId ?? row.id)}/${action === "play" ? "play" : "take-ownership"}` : `/api/pipelines/${encodeURIComponent(row.pipelineId ?? row.id)}/${action}`;
-  const response = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ projectId: row.projectId, pipelineId: row.pipelineId, scheduleId: row.scheduleId }) });
+  const response = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider: row.provider, projectId: row.projectId, pipelineId: row.pipelineId, scheduleId: row.scheduleId, ref: row.ref }) });
   const result = await response.json();
   state.notice = response.ok ? "Action submitted to GitLab." : result.error ?? "Action unavailable in demo mode.";
   render();

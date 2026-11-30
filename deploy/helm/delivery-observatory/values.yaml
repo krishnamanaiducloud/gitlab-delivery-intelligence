@@ -2,8 +2,8 @@ replicaCount: 2
 
 image:
   repository: docker.io/mohankrishna999/gitlab-lens
-  tag: "0.2.1"
-  digest: "sha256:5284ca17a51eaab043f50dbc546e5ed74fcae79302aa7b173149adc086336325"
+  tag: "0.3.0"
+  digest: "sha256:995e2752dde788d8e05d309e33e4ca3ce3c6e34c86e7215c39b1f17d22a80637"
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
