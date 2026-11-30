@@ -1,5 +1,7 @@
-const state = { workspace: null, view: "overview", search: "", status: "all", sortKey: "updatedAt", sortDirection: "desc", selected: null, notice: "" };
+const state = { workspace: null, config: null, view: "overview", search: "", status: "all", group: "", branch: "", trigger: "", topic: "", failedJob: "", sortKey: "updatedAt", sortDirection: "desc", selected: null, notice: "", favorites: new Set(JSON.parse(sessionStorage.getItem("gitlab-lens-favorites") ?? "[]")), pinned: new Set(JSON.parse(sessionStorage.getItem("gitlab-lens-pinned-pipelines") ?? "[]")) };
 const $ = (id) => document.getElementById(id);
+const basePath = document.querySelector('meta[name="base-path"]')?.content ?? "";
+const apiUrl = (path) => `${basePath}${path}`;
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[character]));
@@ -35,15 +37,17 @@ function statusBadge(status) { return `<span class="status ${escapeHtml(status)}
 function riskBadge(risk) { return `<span class="risk ${escapeHtml(risk?.level ?? "low")}">${escapeHtml(risk?.score ?? 0)} · ${escapeHtml(risk?.level ?? "low")}</span>`; }
 
 const viewDefinitions = {
-  pipelines: { label: "Pipelines", key: "pipelines", columns: ["provider", "project", "branch", "status", "risk", "durationSec", "startedAt"] },
+  latest: { label: "Latest pipelines", key: "latestPipelines", columns: ["provider", "project", "group", "branch", "source", "status", "risk", "startedAt"] },
+  pipelines: { label: "Pipelines", key: "pipelines", columns: ["provider", "project", "group", "branch", "source", "status", "risk", "durationSec", "startedAt"] },
   schedules: { label: "Schedules", key: "schedules", columns: ["provider", "project", "description", "ref", "cron", "active", "nextRunAt", "lastPipelineStatus"] },
-  projects: { label: "Projects", key: "projects", columns: ["provider", "name", "namespace", "defaultBranch", "visibility", "lastActivityAt"] },
+  projects: { label: "Projects", key: "projects", columns: ["provider", "name", "namespace", "topics", "defaultBranch", "visibility", "lastActivityAt"] },
+  favorites: { label: "Favorites", key: "projects", columns: ["provider", "name", "namespace", "topics", "defaultBranch", "visibility", "lastActivityAt"] },
   branches: { label: "Branches", key: "branches", columns: ["provider", "project", "name", "commit", "pipelineStatus", "updatedAt"] },
   jobs: { label: "Jobs", key: "jobs", columns: ["provider", "project", "name", "stage", "status", "durationSec", "runner", "startedAt"] },
   artifacts: { label: "Artifacts", key: "artifacts", columns: ["provider", "project", "job", "filename", "sizeBytes", "expireAt"] }
 };
 
-const columnLabels = { provider: "Provider", project: "Project", branch: "Branch", status: "Status", risk: "Risk", durationSec: "Duration", startedAt: "Updated", description: "Description", ref: "Ref", cron: "Cron", active: "Active", nextRunAt: "Next run", lastPipelineStatus: "Last pipeline", name: "Name", namespace: "Namespace", defaultBranch: "Default branch", visibility: "Visibility", commit: "Commit", pipelineStatus: "Pipeline", updatedAt: "Updated", stage: "Stage", runner: "Runner", job: "Job", filename: "File", sizeBytes: "Size", expireAt: "Expires" };
+const columnLabels = { provider: "Provider", project: "Project", group: "Group", branch: "Branch", source: "Trigger", status: "Status", risk: "Risk", durationSec: "Duration", startedAt: "Updated", description: "Description", ref: "Ref", cron: "Cron", active: "Active", nextRunAt: "Next run", lastPipelineStatus: "Last pipeline", name: "Name", namespace: "Namespace", topics: "Topics", defaultBranch: "Default branch", visibility: "Visibility", commit: "Commit", pipelineStatus: "Pipeline", updatedAt: "Updated", stage: "Stage", runner: "Runner", job: "Job", filename: "File", sizeBytes: "Size", expireAt: "Expires" };
 
 function currentRows() {
   if (!state.workspace) return [];
@@ -53,7 +57,13 @@ function currentRows() {
   return [...rows].filter((row) => {
     const text = Object.values(row).join(" ").toLowerCase();
     const statusMatch = state.status === "all" || row.status === state.status || row.pipelineStatus === state.status || String(row.active) === state.status;
-    return statusMatch && (!query || text.includes(query));
+    const groupMatch = !state.group || String(row.group ?? row.namespace ?? "").toLowerCase().includes(state.group.toLowerCase());
+    const branchMatch = !state.branch || String(row.branch ?? row.ref ?? "").toLowerCase().includes(state.branch.toLowerCase());
+    const triggerMatch = !state.trigger || String(row.source ?? row.cron ?? "").toLowerCase().includes(state.trigger.toLowerCase());
+    const topicMatch = !state.topic || (Array.isArray(row.topics) && row.topics.join(" ").toLowerCase().includes(state.topic.toLowerCase()));
+    const failedJobMatch = !state.failedJob || (row.failedJobs ?? []).some((job) => `${job.name} ${job.status}`.toLowerCase().includes(state.failedJob.toLowerCase()));
+    const favoriteMatch = state.view !== "favorites" || state.favorites.has(String(row.id));
+    return statusMatch && groupMatch && branchMatch && triggerMatch && topicMatch && failedJobMatch && favoriteMatch && (!query || text.includes(query));
   }).sort((a, b) => {
     const left = a[state.sortKey] ?? "";
     const right = b[state.sortKey] ?? "";
@@ -74,14 +84,16 @@ function renderMetrics(metrics) {
 
 function renderCell(row, key) {
   if (key === "provider") return `<span class="provider-badge ${escapeHtml(row.provider ?? "demo")}">${escapeHtml(row.providerLabel ?? row.provider ?? "Demo")}</span>`;
-  if (key === "project") return `<strong>${escapeHtml(row.project ?? row.name)}</strong>`;
+  if (key === "project") return row.webUrl ? `<a class="text-link" target="_blank" rel="noreferrer" href="${escapeHtml(row.webUrl)}"><strong>${escapeHtml(row.project ?? row.name)}</strong></a>` : `<strong>${escapeHtml(row.project ?? row.name)}</strong>`;
+  if (key === "name" && row.webUrl) return `<a class="text-link" target="_blank" rel="noreferrer" href="${escapeHtml(row.webUrl)}">${escapeHtml(row[key])}</a>`;
+  if (key === "topics") return escapeHtml((row[key] ?? []).join(", "));
   if (key === "status" || key === "pipelineStatus" || key === "lastPipelineStatus") return statusBadge(row[key]);
   if (key === "risk") return riskBadge(row.risk);
   if (key === "durationSec") return formatDuration(row[key]);
   if (["startedAt", "updatedAt", "lastActivityAt", "nextRunAt", "expireAt"].includes(key)) return formatDate(row[key]);
   if (key === "active") return row.active ? `<span class="status success">active</span>` : `<span class="status canceled">paused</span>`;
   if (key === "sizeBytes") return formatBytes(row[key]);
-  if (key === "filename" && row.downloadUrl && row.downloadUrl !== "#") return `<a class="text-link" href="${escapeHtml(row.downloadUrl)}">${escapeHtml(row[key])}</a>`;
+  if (key === "filename" && row.downloadUrl && row.downloadUrl !== "#") return `<a class="text-link" href="${escapeHtml(row.downloadUrl.startsWith("/") ? apiUrl(row.downloadUrl) : row.downloadUrl)}">${escapeHtml(row[key])}</a>`;
   return escapeHtml(row[key] ?? "-");
 }
 
@@ -92,7 +104,8 @@ function renderTable() {
   $("table-subtitle").textContent = `${rows.length} visible of ${state.workspace[definition.key].length} total`;
   $("table-head").innerHTML = definition.columns.map((key) => `<th><button class="sort-button" data-sort="${key}">${columnLabels[key]} ${state.sortKey === key ? (state.sortDirection === "asc" ? "↑" : "↓") : "↕"}</button></th>`).join("") + "<th>Actions</th>";
   $("table-rows").innerHTML = rows.length ? rows.map((row) => {
-    const action = state.view === "pipelines" ? `<button class="row-action" data-action="retry">Retry</button><button class="row-action muted" data-action="cancel">Cancel</button>` : state.view === "schedules" ? `<button class="row-action" data-action="play">Run now</button>` : "";
+    const writeVisible = !state.config?.hideWriteActions;
+    const action = state.view === "projects" || state.view === "favorites" ? `<button class="row-action" data-action="favorite">${state.favorites.has(String(row.id)) ? "Unfavorite" : "Favorite"}</button>` : state.view === "pipelines" || state.view === "latest" ? `${writeVisible ? `<button class="row-action" data-action="retry">Retry</button><button class="row-action muted" data-action="cancel">Cancel</button>` : ""}<button class="row-action muted" data-action="pin">${state.pinned.has(String(row.pipelineId ?? row.id)) ? "Unpin" : "Pin"}</button>` : state.view === "schedules" ? (writeVisible ? `<button class="row-action" data-action="play">Run now</button>` : "") : "";
     return `<tr data-row-id="${escapeHtml(row.id)}">${definition.columns.map((key) => `<td>${renderCell(row, key)}</td>`).join("")}<td class="actions">${action}</td></tr>`;
   }).join("") : `<tr><td colspan="${definition.columns.length + 1}">No ${definition.label.toLowerCase()} match this view.</td></tr>`;
   $("table-count").textContent = `Showing ${rows.length} of ${state.workspace[definition.key].length}`;
@@ -124,28 +137,66 @@ function render() {
   renderClusters();
   document.querySelectorAll("[data-view]").forEach((item) => item.classList.toggle("active", item.dataset.view === state.view));
   $("notice").textContent = state.notice;
+  $("start-pipeline").hidden = Boolean(state.config?.hideWriteActions || state.config?.readOnly);
 }
 
 async function loadWorkspace() {
-  const response = await fetch("/api/workspace");
+  const [response, configResponse] = await Promise.all([fetch(apiUrl("/api/workspace")), fetch(apiUrl("/api/config"))]);
   if (!response.ok) throw new Error((await response.json()).error ?? "Unable to load workspace");
   state.workspace = await response.json();
+  state.config = configResponse.ok ? await configResponse.json() : {};
   render();
 }
 
 async function performAction(row, action) {
+  if (action === "favorite") {
+    const key = String(row.id);
+    state.favorites.has(key) ? state.favorites.delete(key) : state.favorites.add(key);
+    sessionStorage.setItem("gitlab-lens-favorites", JSON.stringify([...state.favorites]));
+    renderTable();
+    return;
+  }
+  if (action === "pin") {
+    const key = String(row.pipelineId ?? row.id);
+    state.pinned.has(key) ? state.pinned.delete(key) : state.pinned.add(key);
+    sessionStorage.setItem("gitlab-lens-pinned-pipelines", JSON.stringify([...state.pinned]));
+    renderTable();
+    return;
+  }
   const isSchedule = state.view === "schedules";
   const endpoint = isSchedule ? `/api/schedules/${encodeURIComponent(row.scheduleId ?? row.id)}/${action === "play" ? "play" : "take-ownership"}` : `/api/pipelines/${encodeURIComponent(row.pipelineId ?? row.id)}/${action}`;
-  const response = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider: row.provider, projectId: row.projectId, pipelineId: row.pipelineId, scheduleId: row.scheduleId, ref: row.ref }) });
+  const response = await fetch(apiUrl(endpoint), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider: row.provider, projectId: row.projectId, pipelineId: row.pipelineId, scheduleId: row.scheduleId, ref: row.ref }) });
   const result = await response.json();
   state.notice = response.ok ? "Action submitted to GitLab." : result.error ?? "Action unavailable in demo mode.";
   render();
   if (response.ok) await loadWorkspace();
 }
 
+function exportCsv() {
+  const definition = viewDefinitions[state.view] ?? viewDefinitions.pipelines;
+  const lines = [definition.columns.map((key) => columnLabels[key]), ...currentRows().map((row) => definition.columns.map((key) => Array.isArray(row[key]) ? row[key].join(", ") : row[key] ?? ""))].map((line) => line.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(","));
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
+  link.download = `${state.view}.csv`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+async function startPipeline() {
+  const project = (state.workspace?.projects ?? []).find((item) => item.provider === "gitlab");
+  if (!project) { state.notice = "Start pipeline requires a configured GitLab project."; render(); return; }
+  const branch = window.prompt("Branch or tag", project.defaultBranch ?? "main");
+  if (!branch) return;
+  const response = await fetch(apiUrl("/api/pipelines/start"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider: "gitlab", projectId: project.providerProjectId ?? project.id, branch, variables: {} }) });
+  const result = await response.json();
+  state.notice = response.ok ? "Pipeline created." : result.error ?? "Unable to create pipeline.";
+  render();
+  if (response.ok) await loadWorkspace();
+}
+
 document.addEventListener("click", async (event) => {
   const view = event.target.closest("[data-view]");
-  if (view) { state.view = view.dataset.view; state.search = ""; state.status = "all"; state.sortKey = "updatedAt"; render(); return; }
+  if (view) { state.view = view.dataset.view; state.search = ""; state.status = "all"; state.group = ""; state.branch = ""; state.trigger = ""; state.topic = ""; state.failedJob = ""; state.sortKey = "updatedAt"; render(); return; }
   const sort = event.target.closest("[data-sort]");
   if (sort) { state.sortDirection = state.sortKey === sort.dataset.sort && state.sortDirection === "asc" ? "desc" : "asc"; state.sortKey = sort.dataset.sort; renderTable(); return; }
   const row = event.target.closest("[data-row-id]");
@@ -159,7 +210,14 @@ document.addEventListener("click", async (event) => {
 
 $("status-filter").addEventListener("change", (event) => { state.status = event.target.value; renderTable(); });
 $("search").addEventListener("input", (event) => { state.search = event.target.value; renderTable(); });
+$("group-filter").addEventListener("input", (event) => { state.group = event.target.value; renderTable(); });
+$("branch-filter").addEventListener("input", (event) => { state.branch = event.target.value; renderTable(); });
+$("trigger-filter").addEventListener("input", (event) => { state.trigger = event.target.value; renderTable(); });
+$("topic-filter").addEventListener("input", (event) => { state.topic = event.target.value; renderTable(); });
+$("failed-job-filter").addEventListener("input", (event) => { state.failedJob = event.target.value; renderTable(); });
 $("refresh").addEventListener("click", () => loadWorkspace().catch((error) => { state.notice = error.message; render(); }));
+$("export-csv").addEventListener("click", exportCsv);
+$("start-pipeline").addEventListener("click", () => startPipeline().catch((error) => { state.notice = error.message; render(); }));
 $("simulate-event").addEventListener("click", async () => { const button = $("simulate-event"); button.disabled = true; button.textContent = "Publishing…"; await fetch("/api/simulate", { method: "POST" }); await loadWorkspace(); button.disabled = false; button.textContent = "+ Simulate event"; });
 
 loadWorkspace().catch((error) => { $("notice").textContent = error.message; });

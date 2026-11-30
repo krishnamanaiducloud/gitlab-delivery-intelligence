@@ -195,10 +195,16 @@ export function createSimulatedPipeline(sequence) {
 }
 
 export const demoProjects = [
-  { id: "project-101", name: "payments-api", path: "payments-api", namespace: "commerce", defaultBranch: "main", visibility: "private", lastActivityAt: minutesAgo(18) },
-  { id: "project-102", name: "checkout-web", path: "checkout-web", namespace: "commerce", defaultBranch: "main", visibility: "private", lastActivityAt: minutesAgo(41) },
-  { id: "project-103", name: "customer-profile", path: "customer-profile", namespace: "identity", defaultBranch: "main", visibility: "internal", lastActivityAt: minutesAgo(9) },
-  { id: "project-104", name: "order-events", path: "order-events", namespace: "fulfillment", defaultBranch: "main", visibility: "private", lastActivityAt: minutesAgo(67) }
+  { id: "project-101", provider: "demo", providerLabel: "Demo", groupId: "group-1", group: "commerce", name: "payments-api", path: "payments-api", namespace: "commerce", topics: ["payments", "production"], defaultBranch: "main", visibility: "private", lastActivityAt: minutesAgo(18) },
+  { id: "project-102", provider: "demo", providerLabel: "Demo", groupId: "group-1", group: "commerce", name: "checkout-web", path: "checkout-web", namespace: "commerce", topics: ["web", "browser"], defaultBranch: "main", visibility: "private", lastActivityAt: minutesAgo(41) },
+  { id: "project-103", provider: "demo", providerLabel: "Demo", groupId: "group-2", group: "identity", name: "customer-profile", path: "customer-profile", namespace: "identity", topics: ["identity"], defaultBranch: "main", visibility: "internal", lastActivityAt: minutesAgo(9) },
+  { id: "project-104", provider: "demo", providerLabel: "Demo", groupId: "group-3", group: "fulfillment", name: "order-events", path: "order-events", namespace: "fulfillment", topics: ["events"], defaultBranch: "main", visibility: "private", lastActivityAt: minutesAgo(67) }
+];
+
+export const demoGroups = [
+  { id: "group-1", provider: "demo", providerLabel: "Demo", name: "commerce", path: "commerce" },
+  { id: "group-2", provider: "demo", providerLabel: "Demo", name: "identity", path: "identity" },
+  { id: "group-3", provider: "demo", providerLabel: "Demo", name: "fulfillment", path: "fulfillment" }
 ];
 
 export const demoSchedules = [
@@ -229,8 +235,11 @@ export const demoArtifacts = [
 ];
 
 export function buildDemoWorkspace(pipelines) {
+  const latestPipelines = demoProjects.map((project) => pipelines.filter((pipeline) => pipeline.project === project.name).sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt))[0]).filter(Boolean);
   return {
     dashboard: buildDashboard(pipelines),
+    groups: demoGroups,
+    latestPipelines,
     projects: demoProjects,
     schedules: demoSchedules,
     branches: demoBranches,

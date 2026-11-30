@@ -4,6 +4,13 @@ GitLab Lens is a simple, independent delivery workspace for GitLab CI, GitHub Ac
 
 The application runs in demo mode without credentials and switches to provider mode when one or more provider credentials are configured. All configured providers are aggregated into one workspace.
 
+The GitLab adapter includes the full dashboard feature set: group and subgroup
+selection, project allow/deny lists, latest-pipeline and historical-pipeline views,
+status/project/group/branch/trigger/topic/failed-job filters, CSV export, favorites,
+pinned pipelines, GitLab links, job status and artifact downloads, scheduled
+pipelines, start/retry/cancel actions, server-side caching, read-only controls,
+custom base paths, and Prometheus metrics.
+
 ## What is different
 
 - Decision-first model: the product explains whether a change should proceed, not only whether a job is green.
@@ -111,8 +118,8 @@ The repository provides two explicit image contracts:
 Published images:
 
 ```text
-docker.io/mohankrishna999/gitlab-lens:0.3.0
-docker.io/mohankrishna999/gitlab-lens:0.3.0-debug
+docker.io/mohankrishna999/gitlab-lens:0.4.0
+docker.io/mohankrishna999/gitlab-lens:0.4.0-debug
 ```
 
 Both variants were tested with Trivy (zero findings) and Grype with `--only-fixed`
@@ -126,7 +133,7 @@ non-root, read-only deployment and has an opt-in OpenShift Route:
 ```sh
 helm upgrade --install gitlab-lens \
   oci://docker.io/mohankrishna999/gitlab-lens-helm \
-  --version 0.3.0 \
+  --version 0.4.0 \
   --namespace gitlab-lens \
   --create-namespace
 ```

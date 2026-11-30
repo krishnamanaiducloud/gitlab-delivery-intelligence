@@ -369,10 +369,21 @@ export class JenkinsClient {
 export function createConfiguredProviders(env = process.env) {
   const configured = new Map();
   const requested = String(env.DELIVERY_PROVIDERS ?? "").split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);
-  const hasGitLab = env.GITLAB_TOKEN && env.GITLAB_GROUP_ID;
+  const hasGitLab = (env.GITLAB_TOKEN || env.GITLAB_API_TOKEN) && (env.GITLAB_GROUP_ID || env.GITLAB_GROUP_IDS);
   const hasGitHub = env.GITHUB_TOKEN && (env.GITHUB_REPOS || env.GITHUB_ORG || env.GITHUB_OWNER);
   const hasJenkins = env.JENKINS_BASE_URL && env.JENKINS_USER && env.JENKINS_TOKEN;
-  if ((requested.includes("gitlab") || (!requested.length && hasGitLab))) configured.set("gitlab", new GitLabClient({ baseUrl: env.GITLAB_BASE_URL ?? "https://gitlab.com", token: env.GITLAB_TOKEN, groupId: env.GITLAB_GROUP_ID, historyDays: Number(env.PIPELINE_HISTORY_DAYS ?? env.GITLAB_PIPELINE_HISTORY_DAYS ?? 30) }));
+  if ((requested.includes("gitlab") || (!requested.length && hasGitLab))) configured.set("gitlab", new GitLabClient({
+    baseUrl: env.GITLAB_BASE_URL ?? "https://gitlab.com",
+    token: env.GITLAB_TOKEN ?? env.GITLAB_API_TOKEN,
+    groupId: env.GITLAB_GROUP_ID,
+    groupIds: String(env.GITLAB_GROUP_IDS ?? env.GITLAB_GROUP_ID ?? "").split(",").map((value) => value.trim()).filter(Boolean),
+    historyDays: Number(env.PIPELINE_HISTORY_HISTORY_DAYS ?? env.PIPELINE_HISTORY_DAYS ?? env.GITLAB_PIPELINE_HISTORY_DAYS ?? 5),
+    includeSubgroups: String(env.GITLAB_GROUP_INCLUDE_SUBGROUPS ?? "true") !== "false",
+    onlyTopLevel: String(env.GITLAB_GROUP_ONLY_TOP_LEVEL ?? "true") !== "false",
+    onlyGroupIds: String(env.GITLAB_GROUP_ONLY_IDS ?? "").split(",").map((value) => value.trim()).filter(Boolean),
+    skipGroupIds: String(env.GITLAB_GROUP_SKIP_IDS ?? "").split(",").map((value) => value.trim()).filter(Boolean),
+    skipProjectIds: String(env.GITLAB_PROJECT_SKIP_IDS ?? "").split(",").map((value) => value.trim()).filter(Boolean)
+  }));
   if ((requested.includes("github") || (!requested.length && hasGitHub)) && hasGitHub) configured.set("github", new GitHubClient({ baseUrl: env.GITHUB_BASE_URL ?? "https://api.github.com", token: env.GITHUB_TOKEN, owner: env.GITHUB_OWNER, organization: env.GITHUB_ORG, repositories: String(env.GITHUB_REPOS ?? "").split(",").map((value) => value.trim()).filter(Boolean), historyDays: Number(env.PIPELINE_HISTORY_DAYS ?? 30) }));
   if ((requested.includes("jenkins") || (!requested.length && hasJenkins)) && hasJenkins) configured.set("jenkins", new JenkinsClient({ baseUrl: env.JENKINS_BASE_URL, user: env.JENKINS_USER, token: env.JENKINS_TOKEN, jobs: String(env.JENKINS_JOBS ?? "").split(",").map((value) => value.trim()).filter(Boolean), historyDays: Number(env.PIPELINE_HISTORY_DAYS ?? 30) }));
   return [...configured.values()];
@@ -381,9 +392,18 @@ export function createConfiguredProviders(env = process.env) {
 export function mergeWorkspaces(workspaces, providers, additionalProviders = []) {
   const all = workspaces.filter(Boolean);
   const pipelines = all.flatMap((workspace) => workspace.dashboard?.pipelines ?? []);
+  const projects = all.flatMap((workspace) => workspace.projects ?? []);
+  const latestPipelines = all.flatMap((workspace) => workspace.latestPipelines ?? []).length
+    ? all.flatMap((workspace) => workspace.latestPipelines ?? [])
+    : projects.map((project) => pipelines.filter((pipeline) => String(pipeline.projectId) === String(project.id) || pipeline.project === project.name).sort((a, b) => new Date(b.startedAt ?? 0) - new Date(a.startedAt ?? 0))[0]).filter(Boolean);
+  const groups = all.flatMap((workspace) => workspace.groups ?? []).length
+    ? all.flatMap((workspace) => workspace.groups ?? [])
+    : [...new Map(projects.map((project) => [String(project.groupId ?? project.namespace), { id: String(project.groupId ?? project.namespace), provider: project.provider, providerLabel: project.providerLabel, name: project.group ?? project.namespace }])).values()];
   return {
     dashboard: buildDashboard(pipelines),
-    projects: all.flatMap((workspace) => workspace.projects ?? []),
+    groups,
+    latestPipelines,
+    projects,
     schedules: all.flatMap((workspace) => workspace.schedules ?? []),
     branches: all.flatMap((workspace) => workspace.branches ?? []),
     jobs: all.flatMap((workspace) => workspace.jobs ?? []),

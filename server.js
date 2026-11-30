@@ -9,11 +9,15 @@ import { normalizeCanonicalEvent, validateCanonicalEvent } from "./src/ingest.js
 const root = path.dirname(fileURLToPath(import.meta.url));
 const publicRoot = path.join(root, "public");
 const port = Number(process.env.PORT ?? 8080);
-const version = "0.3.0";
+const basePath = String(process.env.BASE_PATH ?? "").trim().replace(/^\/+|\/+$/g, "");
+const routeBasePath = basePath ? `/${basePath}` : "";
+const version = "0.4.0";
 const providers = createConfiguredProviders();
 const providerMap = new Map(providers.map((provider) => [provider.provider, provider]));
 const remoteEnabled = providers.length > 0;
 const cacheTtlSeconds = Number(process.env.DELIVERY_CACHE_TTL_SECONDS ?? process.env.GITLAB_CACHE_TTL_SECONDS ?? 60);
+const apiReadOnly = String(process.env.API_READ_ONLY ?? "true") !== "false";
+const hideWriteActions = String(process.env.UI_HIDE_WRITE_ACTIONS ?? "false") === "true";
 let workspaceCache = null;
 let pipelines = [...demoPipelines];
 let sequence = 1900;
@@ -25,6 +29,11 @@ const contentTypes = { ".html": "text/html; charset=utf-8", ".css": "text/css; c
 function writeJson(response, status, payload) {
   response.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
   response.end(JSON.stringify(payload));
+}
+
+function writeText(response, status, text) {
+  response.writeHead(status, { "content-type": "text/plain; version=0.0.4; charset=utf-8", "cache-control": "no-store" });
+  response.end(text);
 }
 
 function readBody(request) {
@@ -61,7 +70,8 @@ async function serveStatic(response, pathname) {
   const filePath = path.resolve(publicRoot, `.${requested}`);
   if (!filePath.startsWith(publicRoot)) return writeJson(response, 403, { error: "Forbidden" });
   try {
-    const content = await fs.readFile(filePath);
+    let content = await fs.readFile(filePath);
+    if (path.extname(filePath) === ".html") content = Buffer.from(content.toString().replaceAll("__BASE_PATH__", routeBasePath));
     response.writeHead(200, { "content-type": contentTypes[path.extname(filePath)] ?? "application/octet-stream", "cache-control": "no-cache", "x-content-type-options": "nosniff" });
     response.end(content);
   } catch {
@@ -70,9 +80,28 @@ async function serveStatic(response, pathname) {
 }
 
 async function handleApi(request, response, url) {
-  if (request.method === "GET" && url.pathname === "/api/health") return writeJson(response, 200, { status: "ok", service: "gitlab-lens", version, mode: remoteEnabled || ingestedWorkspaces.length ? "providers" : "demo", providers: [...new Set([...providers.map((provider) => provider.provider), ...ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)])] });
+  if (request.method === "GET" && (url.pathname === "/api/health" || url.pathname === "/health")) return writeJson(response, 200, { status: "ok", service: "gitlab-lens", version, mode: remoteEnabled || ingestedWorkspaces.length ? "providers" : "demo", providers: [...new Set([...providers.map((provider) => provider.provider), ...ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)])] });
   if (request.method === "GET" && url.pathname === "/api/config") {
-    return writeJson(response, 200, { mode: remoteEnabled || ingestedWorkspaces.length ? "providers" : "demo", providers: [...new Set([...providers.map((provider) => provider.provider), ...ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)])], cacheTtlSeconds, pipelineHistoryDays: Number(process.env.PIPELINE_HISTORY_DAYS ?? process.env.GITLAB_PIPELINE_HISTORY_DAYS ?? 30), features: ["pipelines", "schedules", "projects", "branches", "jobs", "artifacts", "sorting", "filtering", "pipeline-actions", "schedule-actions", "artifact-downloads", "multi-provider-aggregation", "universal-canonical-ingestion"] });
+    return writeJson(response, 200, { mode: remoteEnabled || ingestedWorkspaces.length ? "providers" : "demo", basePath: routeBasePath || "/", providers: [...new Set([...providers.map((provider) => provider.provider), ...ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)])], cacheTtlSeconds, pipelineHistoryDays: Number(process.env.PIPELINE_HISTORY_DAYS ?? process.env.GITLAB_PIPELINE_HISTORY_DAYS ?? 5), readOnly: apiReadOnly, hideWriteActions, features: ["groups", "latest-pipelines", "pipelines", "schedules", "projects", "branches", "jobs", "artifacts", "sorting", "filtering", "topic-filters", "failed-job-filters", "csv-export", "favorites", "pinned-pipelines", "pipeline-actions", "schedule-actions", "start-pipeline", "artifact-downloads", "prometheus-metrics", "multi-provider-aggregation", "universal-canonical-ingestion"] });
+  }
+  if (request.method === "GET" && url.pathname === "/metrics/prometheus") {
+    const workspace = await getWorkspace();
+    const metrics = workspace.dashboard.metrics;
+    return writeText(response, 200, [
+      "# HELP gitlab_lens_pipelines_total Number of pipelines in the current workspace.",
+      "# TYPE gitlab_lens_pipelines_total gauge",
+      `gitlab_lens_pipelines_total ${workspace.dashboard.pipelines.length}`,
+      "# HELP gitlab_lens_pipelines_active Number of active pipelines.",
+      "# TYPE gitlab_lens_pipelines_active gauge",
+      `gitlab_lens_pipelines_active ${metrics.active}`,
+      "# HELP gitlab_lens_pipeline_success_rate_percent Completed pipeline success rate.",
+      "# TYPE gitlab_lens_pipeline_success_rate_percent gauge",
+      `gitlab_lens_pipeline_success_rate_percent ${metrics.successRate}`,
+      "# HELP gitlab_lens_risk_alerts Number of high-risk pipelines.",
+      "# TYPE gitlab_lens_risk_alerts gauge",
+      `gitlab_lens_risk_alerts ${metrics.riskAlerts}`,
+      ""
+    ].join("\n"));
   }
   const ingestMatch = url.pathname.match(/^\/api\/(?:ingest|webhooks)\/([^/]+)$/);
   if (request.method === "POST" && ingestMatch) {
@@ -106,7 +135,7 @@ async function handleApi(request, response, url) {
       return writeJson(response, 502, { error: error.message });
     }
   }
-  if (request.method === "GET" && ["/api/workspace", "/api/dashboard", "/api/projects", "/api/schedules", "/api/branches", "/api/jobs", "/api/artifacts"].includes(url.pathname)) {
+  if (request.method === "GET" && ["/api/workspace", "/api/dashboard", "/api/groups", "/api/latest-pipelines", "/api/projects", "/api/schedules", "/api/branches", "/api/jobs", "/api/artifacts"].includes(url.pathname)) {
     try {
       const workspace = await getWorkspace();
       if (url.pathname === "/api/workspace") return writeJson(response, 200, workspace);
@@ -122,8 +151,22 @@ async function handleApi(request, response, url) {
     pipelines = [pipeline, ...pipelines];
     return writeJson(response, 201, { pipeline, dashboard: buildDashboard(pipelines) });
   }
+  if (request.method === "POST" && url.pathname === "/api/pipelines/start") {
+    if (apiReadOnly) return writeJson(response, 409, { error: "Pipeline creation is disabled in read-only mode" });
+    const body = await readBody(request);
+    const provider = providerMap.get(body.provider ?? "gitlab");
+    if (!provider || typeof provider.startPipelineAction !== "function") return writeJson(response, 409, { error: "Starting pipelines requires a configured provider with write support" });
+    try {
+      const result = await provider.startPipelineAction(body);
+      workspaceCache = null;
+      return writeJson(response, 201, { status: "ok", result });
+    } catch (error) {
+      return writeJson(response, 502, { error: error.message });
+    }
+  }
   const pipelineAction = url.pathname.match(/^\/api\/pipelines\/([^/]+)\/(retry|cancel)$/);
   if (request.method === "POST" && pipelineAction) {
+    if (apiReadOnly) return writeJson(response, 409, { error: "Pipeline actions are disabled in read-only mode" });
     const body = await readBody(request);
     const provider = providerMap.get(body.provider ?? "gitlab");
     if (!provider || typeof provider.pipelineAction !== "function") return writeJson(response, 409, { error: "Pipeline actions require a configured provider" });
@@ -137,6 +180,7 @@ async function handleApi(request, response, url) {
   }
   const scheduleAction = url.pathname.match(/^\/api\/schedules\/([^/]+)\/(play|take-ownership)$/);
   if (request.method === "POST" && scheduleAction) {
+    if (apiReadOnly) return writeJson(response, 409, { error: "Schedule actions are disabled in read-only mode" });
     const body = await readBody(request);
     const provider = providerMap.get(body.provider ?? "gitlab");
     if (!provider || typeof provider.scheduleAction !== "function") return writeJson(response, 409, { error: "Schedule actions require a configured provider" });
@@ -154,14 +198,17 @@ async function handleApi(request, response, url) {
 
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
+  const routePath = routeBasePath && (url.pathname === routeBasePath || url.pathname.startsWith(`${routeBasePath}/`)) ? (url.pathname.slice(routeBasePath.length) || "/") : url.pathname;
+  const routeUrl = new URL(url);
+  routeUrl.pathname = routePath;
   response.setHeader("x-frame-options", "DENY");
   response.setHeader("referrer-policy", "no-referrer");
   try {
-    if (url.pathname.startsWith("/api/")) {
-      const handled = await handleApi(request, response, url);
+    if (routePath.startsWith("/api/") || routePath === "/metrics/prometheus" || routePath === "/health") {
+      const handled = await handleApi(request, response, routeUrl);
       if (handled !== null) return handled;
     }
-    if (request.method === "GET") return serveStatic(response, url.pathname);
+    if (request.method === "GET") return serveStatic(response, routePath);
     return writeJson(response, 405, { error: "Method not allowed" });
   } catch (error) {
     return writeJson(response, 400, { error: error.message });

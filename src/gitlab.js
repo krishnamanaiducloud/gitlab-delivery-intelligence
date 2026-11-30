@@ -5,11 +5,17 @@ const shortSha = (value) => String(value ?? "").slice(0, 7);
 const projectRef = (project) => project.path_with_namespace ?? project.path ?? project.name;
 
 export class GitLabClient {
-  constructor({ baseUrl, token, groupId, historyDays = 30 }) {
+  constructor({ baseUrl, token, groupId, groupIds = [], historyDays = 30, includeSubgroups = true, onlyTopLevel = true, onlyGroupIds = [], skipGroupIds = [], skipProjectIds = [] }) {
     this.baseUrl = baseUrl.replace(/\/$/, "");
     this.token = token;
     this.groupId = groupId;
+    this.groupIds = [...new Set([...(groupIds.length ? groupIds : [groupId]).filter(Boolean).map(String)])];
     this.historyDays = historyDays;
+    this.includeSubgroups = includeSubgroups;
+    this.onlyTopLevel = onlyTopLevel;
+    this.onlyGroupIds = new Set(onlyGroupIds.map(String));
+    this.skipGroupIds = new Set(skipGroupIds.map(String));
+    this.skipProjectIds = new Set(skipProjectIds.map(String));
     this.provider = "gitlab";
   }
 
@@ -22,8 +28,19 @@ export class GitLabClient {
     return response.status === 204 ? null : response.json();
   }
 
-  listProjects() {
-    return this.request(`/groups/${encodeURIComponent(this.groupId)}/projects?include_subgroups=true&with_shared=false&per_page=100&order_by=last_activity_at&sort=desc`);
+  listGroups() {
+    return Promise.all(this.groupIds.map((groupId) => this.request(`/groups/${encodeURIComponent(groupId)}`))).then((groups) => groups.filter((group) => {
+      const id = String(group.id);
+      return !this.skipGroupIds.has(id) && (!this.onlyGroupIds.size || this.onlyGroupIds.has(id));
+    }));
+  }
+
+  async listProjects(groups = []) {
+    const source = await Promise.all(groups.map(async (group) => {
+      const values = await this.request(`/groups/${encodeURIComponent(group.id)}/projects?include_subgroups=${this.includeSubgroups}&with_shared=false&per_page=100&order_by=last_activity_at&sort=desc`);
+      return asArray(values).filter((project) => !this.skipProjectIds.has(String(project.id))).map((project) => ({ ...project, __groupId: group.id, __groupName: group.name }));
+    }));
+    return source.flat();
   }
 
   listPipelines(projectId) {
@@ -55,6 +72,10 @@ export class GitLabClient {
     return this.request(`/projects/${encodeURIComponent(projectId)}/pipeline_schedules/${encodeURIComponent(scheduleId)}/${allowed[action]}`, { method: "POST" });
   }
 
+  startPipeline(projectId, branch, variables = {}) {
+    return this.request(`/projects/${encodeURIComponent(projectId)}/pipeline`, { method: "POST", body: JSON.stringify({ ref: branch, variables: Object.entries(variables).map(([key, value]) => ({ key, value: String(value) })) }) });
+  }
+
   async downloadArtifact(itemOrProjectId, maybeJobId) {
     const projectId = typeof itemOrProjectId === "object" ? itemOrProjectId.projectId : itemOrProjectId;
     const jobId = typeof itemOrProjectId === "object" ? itemOrProjectId.jobId : maybeJobId;
@@ -64,14 +85,18 @@ export class GitLabClient {
   }
 
   async loadWorkspace() {
-    const sourceProjects = asArray(await this.listProjects());
+    const groups = await this.listGroups();
+    const sourceProjects = asArray(await this.listProjects(groups));
     const projects = sourceProjects.map((project) => ({
       id: String(project.id),
       provider: this.provider,
       providerLabel: "GitLab CI",
+      groupId: String(project.__groupId ?? project.namespace?.id ?? ""),
+      group: project.__groupName ?? project.namespace?.full_path ?? "",
       name: project.name,
       path: projectRef(project),
       namespace: project.namespace?.full_path ?? project.namespace?.name ?? "",
+      topics: project.topics ?? project.tag_list ?? [],
       defaultBranch: project.default_branch ?? "",
       visibility: project.visibility ?? "private",
       lastActivityAt: project.last_activity_at,
@@ -90,10 +115,14 @@ export class GitLabClient {
         id: `gitlab-${projectId}-${pipeline.id}`,
         provider: this.provider,
         providerLabel: "GitLab CI",
+        groupId: String(project.__groupId ?? project.namespace?.id ?? ""),
         projectId: String(projectId),
+        group: project.__groupName ?? project.namespace?.full_path ?? "",
         pipelineId: pipeline.id,
         project: projectName,
         branch: pipeline.ref ?? "",
+        source: pipeline.source ?? "unknown",
+        coverage: pipeline.coverage,
         status: pipeline.status ?? "unknown",
         durationSec: Math.round(pipeline.duration ?? 0),
         startedAt: pipeline.updated_at ?? pipeline.created_at,
@@ -112,8 +141,10 @@ export class GitLabClient {
         id: `gitlab-${projectId}-schedule-${schedule.id}`,
         provider: this.provider,
         providerLabel: "GitLab CI",
+        groupId: String(project.__groupId ?? project.namespace?.id ?? ""),
         scheduleId: schedule.id,
         projectId: String(projectId),
+        group: project.__groupName ?? project.namespace?.full_path ?? "",
         project: projectName,
         description: schedule.description ?? "Pipeline schedule",
         ref: schedule.ref ?? "",
@@ -128,7 +159,9 @@ export class GitLabClient {
         id: `gitlab-${projectId}-branch-${branch.name}`,
         provider: this.provider,
         providerLabel: "GitLab CI",
+        groupId: String(project.__groupId ?? project.namespace?.id ?? ""),
         projectId: String(projectId),
+        group: project.__groupName ?? project.namespace?.full_path ?? "",
         project: projectName,
         name: branch.name,
         commit: shortSha(branch.commit?.id),
@@ -140,8 +173,12 @@ export class GitLabClient {
         id: `gitlab-${projectId}-job-${job.id}`,
         provider: this.provider,
         providerLabel: "GitLab CI",
+        groupId: String(project.__groupId ?? project.namespace?.id ?? ""),
         jobId: job.id,
+        pipelineId: job.pipeline?.id,
+        pipelineStatus: job.pipeline?.status,
         projectId: String(projectId),
+        group: project.__groupName ?? project.namespace?.full_path ?? "",
         project: projectName,
         name: job.name,
         stage: job.stage ?? "",
@@ -165,11 +202,20 @@ export class GitLabClient {
         expireAt: artifact.expire_at,
         downloadUrl: `/api/artifacts/${encodeURIComponent(`gitlab-${projectId}-artifact-${job.jobId}-${artifact.filename}`)}/download?provider=gitlab&projectId=${encodeURIComponent(projectId)}&jobId=${encodeURIComponent(job.jobId)}`
       })));
+      const failedByPipeline = new Map();
+      for (const job of normalizedJobs.filter((item) => ["failed", "canceled", "canceling"].includes(item.status))) {
+        const list = failedByPipeline.get(String(job.pipelineId)) ?? [];
+        list.push(job);
+        failedByPipeline.set(String(job.pipelineId), list);
+      }
+      for (const pipeline of normalizedPipelines) pipeline.failedJobs = failedByPipeline.get(String(pipeline.pipelineId)) ?? [];
       return { normalizedPipelines, normalizedSchedules, normalizedBranches, normalizedJobs, artifacts };
     }));
     const pipelines = records.flatMap((record) => record.normalizedPipelines);
     return {
       dashboard: buildDashboard(pipelines),
+      groups: groups.map((group) => ({ id: String(group.id), provider: this.provider, providerLabel: "GitLab CI", name: group.name, path: group.full_path, webUrl: group.web_url })),
+      latestPipelines: projects.map((project) => pipelines.filter((pipeline) => pipeline.projectId === project.id).sort((a, b) => new Date(b.startedAt ?? 0) - new Date(a.startedAt ?? 0))[0]).filter(Boolean),
       projects,
       schedules: records.flatMap((record) => record.normalizedSchedules),
       branches: records.flatMap((record) => record.normalizedBranches),
@@ -184,5 +230,9 @@ export class GitLabClient {
 
   scheduleAction(item, action) {
     return this.scheduleActionById(item.projectId, item.scheduleId, action);
+  }
+
+  startPipelineAction(item) {
+    return this.startPipeline(item.projectId, item.branch, item.variables ?? {});
   }
 }

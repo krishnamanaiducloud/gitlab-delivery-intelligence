@@ -2,8 +2,8 @@ apiVersion: v2
 name: gitlab-lens-helm
 description: GitLab pipelines, schedules, projects, jobs, artifacts, and delivery risk.
 type: application
-version: 0.3.0
-appVersion: "0.3.0"
+version: 0.4.0
+appVersion: "0.4.0"
 kubeVersion: ">=1.25.0-0"
 home: https://github.com/krishnamanaiducloud/gitlab-delivery-intelligence
 sources:
@@ -14,4 +14,4 @@ annotations:
   artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/images: |
     - name: gitlab-lens
-      image: docker.io/mohankrishna999/gitlab-lens:0.3.0
+      image: docker.io/mohankrishna999/gitlab-lens:0.4.0

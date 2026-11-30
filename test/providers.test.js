@@ -16,6 +16,15 @@ test("configured provider adapters can be selected together", () => {
   assert.deepEqual(providers.map((provider) => provider.provider), ["gitlab", "github", "jenkins"]);
 });
 
+test("GitLab dashboard compatibility settings are accepted", () => {
+  const [provider] = createConfiguredProviders({ GITLAB_API_TOKEN: "test", GITLAB_GROUP_IDS: "10,20", GITLAB_GROUP_INCLUDE_SUBGROUPS: "false", GITLAB_GROUP_ONLY_IDS: "10", GITLAB_GROUP_SKIP_IDS: "20", GITLAB_PROJECT_SKIP_IDS: "99" });
+  assert.equal(provider.provider, "gitlab");
+  assert.deepEqual(provider.groupIds, ["10", "20"]);
+  assert.equal(provider.includeSubgroups, false);
+  assert.deepEqual([...provider.onlyGroupIds], ["10"]);
+  assert.deepEqual([...provider.skipProjectIds], ["99"]);
+});
+
 test("provider workspaces merge into one dashboard", () => {
   const providers = [{ provider: "gitlab" }, { provider: "github" }];
   const workspace = mergeWorkspaces([
