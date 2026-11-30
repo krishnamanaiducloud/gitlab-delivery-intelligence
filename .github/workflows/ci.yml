@@ -10,7 +10,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    container: node:22-alpine
+    container: node:24-alpine
     steps:
       - uses: actions/checkout@v4
       - run: npm run check

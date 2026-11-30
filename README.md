@@ -14,7 +14,7 @@ This repository is a new implementation with its own domain model and UI. The fi
 
 ## Run locally
 
-Requires Node.js 22 or newer.
+Requires Node.js 24 or newer.
 
 ```sh
 npm test
@@ -30,6 +30,11 @@ Open <http://localhost:8080>.
 docker build -t delivery-observatory:dev .
 docker run --rm -p 8080:8080 delivery-observatory:dev
 ```
+
+The production image uses the tested, non-root Distroless Node 24 runtime. It contains
+no shell, package manager, or npm tree; the application itself has no runtime npm
+dependencies. The Dockerfile is intentionally pinned to the exact runtime digest used
+for the release build.
 
 ## Roadmap
 

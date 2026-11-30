@@ -52,7 +52,7 @@ const server = http.createServer(async (request, response) => {
   response.setHeader("referrer-policy", "no-referrer");
 
   if (request.method === "GET" && url.pathname === "/api/health") {
-    return writeJson(response, 200, { status: "ok", service: "delivery-observatory", version: "0.1.0" });
+    return writeJson(response, 200, { status: "ok", service: "delivery-observatory", version: "0.1.2" });
   }
   if (request.method === "GET" && url.pathname === "/api/dashboard") {
     return writeJson(response, 200, buildDashboard(pipelines));
