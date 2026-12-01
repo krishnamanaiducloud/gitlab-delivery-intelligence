@@ -1,0 +1,25 @@
+# Copy this file to a private values file, then change only:
+#   1. route.host
+#   2. secret.stringData values
+# The namespace is supplied with --namespace/--create-namespace.
+
+route:
+  enabled: true
+  host: pipeline-atlas.apps.example.com
+
+ingress:
+  enabled: false
+
+istio:
+  enabled: false
+
+secret:
+  create: true
+  name: pipeline-atlas-providers
+  type: Opaque
+  stringData:
+    GITLAB_BASE_URL: https://gitlab.example.com
+    GITLAB_API_TOKEN: replace-with-a-read-capable-gitlab-token
+    # Optional: omit this key to discover all top-level groups visible to the token.
+    GITLAB_GROUP_ID: "12345"
+

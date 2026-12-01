@@ -1,0 +1,27 @@
+# Copy to pipeline-atlas-private-values.yaml and edit the host and Secret values.
+# The copied file is ignored by Git.
+
+ingress:
+  hosts:
+    - host: pipeline-atlas.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+
+route:
+  host: pipeline-atlas.apps.example.com
+
+istio:
+  virtualService:
+    hosts:
+      - pipeline-atlas.example.com
+
+secret:
+  create: true
+  name: pipeline-atlas-providers
+  type: Opaque
+  stringData:
+    GITLAB_BASE_URL: https://gitlab.example.com
+    GITLAB_API_TOKEN: replace-with-a-read-capable-gitlab-token
+    # Optional; omit to discover accessible top-level groups.
+    GITLAB_GROUP_ID: "12345"

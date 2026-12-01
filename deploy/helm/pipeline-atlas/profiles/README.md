@@ -2,7 +2,7 @@
 
 The chart keeps cluster-specific behavior in values overlays. The application
 image and its restricted security context remain the same across profiles. The
-default production image is `0.0.5`. The current chart package is `0.0.5` and can
+default production image is `0.0.7`. The current chart package is `0.0.7` and can
 be pinned by digest after the release scan.
 
 ```sh
@@ -20,6 +20,10 @@ Available overlays:
 - `kind.yaml` — internal ClusterIP and one replica for local clusters.
 - `k3s.yaml` — Traefik Ingress.
 - `istio.yaml` — Istio VirtualService with `/pipeline-atlas` path routing.
+
+For the shortest OpenShift deployment, copy `openshift-simple.yaml` to a private
+values file, edit its route host and GitLab Secret values, then install the OCI
+chart with only `--namespace` and that values file.
 
 OpenShift SCC is a cluster policy, not an application resource. This chart does
 not create a custom or privileged SCC. The pod omits a fixed UID so the

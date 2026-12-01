@@ -1,4 +1,6 @@
 node_modules/
 *.log
 .env
+pipeline-atlas-values.yaml
+pipeline-atlas-private-values.yaml
 .DS_Store
