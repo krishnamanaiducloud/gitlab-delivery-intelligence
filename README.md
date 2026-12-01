@@ -125,6 +125,144 @@ docker.io/mohankrishna999/pipeline-atlas:0.0.1-debug
 Both variants were tested with Trivy (zero findings) and Grype with `--only-fixed`
 (no fixable findings). Syft SBOMs were generated for both builds.
 
+## Kubernetes YAML, Secrets, and provider configuration
+
+The Helm chart is the source of truth for Kubernetes YAML. You do not need to
+maintain a second copy of Deployment, Service, Route, Ingress, or VirtualService
+manifests. Render the exact YAML for manual review or `kubectl`/`oc` application:
+
+```sh
+helm template pipeline-atlas \
+  oci://docker.io/mohankrishna999/pipeline-atlas-helm \
+  --version 0.0.1 \
+  --namespace pipeline-atlas \
+  -f deploy/helm/pipeline-atlas/profiles/kubernetes-values.yaml \
+  > pipeline-atlas-rendered.yaml
+
+kubectl apply -f pipeline-atlas-rendered.yaml
+# OpenShift can use the same rendered YAML:
+oc apply -f pipeline-atlas-rendered.yaml
+```
+
+Create the provider Secret separately and do not commit real tokens:
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: pipeline-atlas-providers
+  namespace: pipeline-atlas
+type: Opaque
+stringData:
+  GITLAB_BASE_URL: https://gitlab.example.com
+  GITLAB_TOKEN: replace-with-a-read-api-token
+  GITLAB_GROUP_ID: "12345"
+```
+
+Reference that Secret through a small private values file, for example
+`pipeline-atlas-private-values.yaml`:
+
+```yaml
+envFrom:
+  - secretRef:
+      name: pipeline-atlas-providers
+```
+
+Install a profile and the private values together:
+
+```sh
+helm upgrade --install pipeline-atlas \
+  oci://docker.io/mohankrishna999/pipeline-atlas-helm \
+  --version 0.0.1 \
+  --namespace pipeline-atlas --create-namespace \
+  -f deploy/helm/pipeline-atlas/profiles/kubernetes-values.yaml \
+  -f pipeline-atlas-private-values.yaml
+```
+
+### GitLab CI
+
+Use `GITLAB_BASE_URL` and either `GITLAB_TOKEN` (preferred) or the compatible
+legacy name `GITLAB_API_TOKEN`. `GITLAB_GROUP_ID` or `GITLAB_GROUP_IDS` is
+required to activate the GitLab adapter. Optional filters include
+`GITLAB_GROUP_INCLUDE_SUBGROUPS`, `GITLAB_GROUP_ONLY_TOP_LEVEL`,
+`GITLAB_GROUP_ONLY_IDS`, `GITLAB_GROUP_SKIP_IDS`, `GITLAB_PROJECT_SKIP_IDS`,
+and `GITLAB_PIPELINE_HISTORY_DAYS`.
+
+The old GitLab dashboard's `GITLAB_API_TOKEN` and `GITLAB_BASE_URL` can therefore
+be reused without renaming the Secret keys. `private-token` is the HTTP header
+Pipeline Atlas sends internally; it is not a separate Kubernetes value name.
+
+### GitHub Actions
+
+Set `DELIVERY_PROVIDERS=github`, `GITHUB_TOKEN`, and one of `GITHUB_OWNER` or
+`GITHUB_ORG`. Use `GITHUB_REPOS=owner/repository,owner/another-repository` to
+limit discovery. GitHub Enterprise can set `GITHUB_BASE_URL`.
+
+### Jenkins
+
+Set `DELIVERY_PROVIDERS=jenkins`, `JENKINS_BASE_URL`, `JENKINS_USER`, and
+`JENKINS_TOKEN`. Optionally set `JENKINS_JOBS=folder/api,web`; when omitted,
+top-level Jenkins jobs are discovered.
+
+### Other CI/CD systems
+
+Systems without a native adapter—such as CircleCI, Azure DevOps, Bitbucket,
+Buildkite, TeamCity, Drone, Tekton, or Argo Workflows—send normalized events to
+`POST /api/ingest/<provider>` or `/api/webhooks/<provider>`. Set
+`DELIVERY_INGEST_SECRET` and send it as `x-delivery-secret` or a Bearer token.
+Use `Idempotency-Key` or `eventId` for replay-safe delivery. These generic
+providers support ingestion and dashboard analytics; provider-specific read/write
+actions require a native adapter.
+
+### Multiple providers
+
+Put all provider variables in the same Secret and set
+`DELIVERY_PROVIDERS=gitlab,github,jenkins`. Pipeline Atlas aggregates the
+configured workspaces into one dashboard. Keep `API_READ_ONLY=true` unless a
+write-capable token and pipeline actions are explicitly required.
+
+## Pulling and updating chart values
+
+View the defaults from the published OCI chart:
+
+```sh
+helm show values \
+  oci://docker.io/mohankrishna999/pipeline-atlas-helm \
+  --version 0.0.1
+```
+
+Download the chart, templates, and profile files locally:
+
+```sh
+helm pull oci://docker.io/mohankrishna999/pipeline-atlas-helm \
+  --version 0.0.1 --untar --untardir ./vendor
+```
+
+Inspect values and rendered manifests from an installed release:
+
+```sh
+helm get values pipeline-atlas -n pipeline-atlas -o yaml > installed-values.yaml
+helm get values pipeline-atlas -n pipeline-atlas --all -o yaml > computed-values.yaml
+helm get manifest pipeline-atlas -n pipeline-atlas > installed-manifest.yaml
+```
+
+Keep cluster settings in profile/private override files and upgrade by layering
+them over the chart defaults:
+
+```sh
+helm upgrade pipeline-atlas \
+  oci://docker.io/mohankrishna999/pipeline-atlas-helm \
+  --version 0.0.1 \
+  --namespace pipeline-atlas \
+  -f deploy/helm/pipeline-atlas/profiles/openshift-values.yaml \
+  -f pipeline-atlas-private-values.yaml
+```
+
+The available cluster overlays are in
+`deploy/helm/pipeline-atlas/profiles/`: Kubernetes, OpenShift, Rancher, EKS,
+kind, k3s, and Istio. The Istio overlay sets `BASE_PATH=/pipeline-atlas` and
+creates the matching path-based VirtualService.
+
 ## Helm chart
 
 The chart supports kind, EKS, upstream Kubernetes, and OpenShift. It defaults to a
