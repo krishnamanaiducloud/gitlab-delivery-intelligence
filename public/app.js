@@ -80,6 +80,16 @@ function renderMetrics(metrics) {
   $("nav-alert-count").textContent = metrics.riskAlerts;
   $("active-progress").style.width = `${Math.min(100, Math.max(18, metrics.active * 23))}%`;
   $("risk-progress").style.width = `${Math.min(100, Math.max(10, metrics.riskAlerts * 22))}%`;
+  const dora = metrics.dora ?? {};
+  if ($("dora-deployments")) $("dora-deployments").textContent = dora.deploymentFrequency ?? 0;
+  if ($("dora-failure-rate")) $("dora-failure-rate").textContent = `${dora.changeFailureRate ?? 0}%`;
+  if ($("policy-blocked")) $("policy-blocked").textContent = metrics.policyBlocked ?? 0;
+}
+
+function renderTimeline() {
+  const timeline = state.workspace?.dashboard?.deploymentTimeline ?? [];
+  if (!$("deployment-timeline")) return;
+  $("deployment-timeline").innerHTML = timeline.length ? timeline.map((item) => `<div class="timeline-item"><span class="timeline-dot ${escapeHtml(item.status)}"></span><span><b>${escapeHtml(item.project)}</b><small>${escapeHtml(item.provider ?? "")} · ${formatDate(item.deployedAt)} · ${escapeHtml(item.commit ?? "")}</small></span><span class="timeline-owner">${escapeHtml(item.owner ?? "")}</span></div>`).join("") : `<p class="metric-note">No deployment events available.</p>`;
 }
 
 function renderCell(row, key) {
@@ -111,6 +121,9 @@ function renderTable() {
   $("table-count").textContent = `Showing ${rows.length} of ${state.workspace[definition.key].length}`;
   $("status-filter").innerHTML = `<option value="all">All statuses</option>${[...new Set(state.workspace[definition.key].flatMap((row) => [row.status, row.pipelineStatus].filter(Boolean)))].map((status) => `<option value="${escapeHtml(status)}">${escapeHtml(status)}</option>`).join("")}`;
   $("status-filter").value = state.status;
+  const statusCounts = [...new Set(rows.map((row) => row.status ?? row.pipelineStatus).filter(Boolean))].map((status) => [status, rows.filter((row) => (row.status ?? row.pipelineStatus) === status).length]);
+  $("status-tabs").innerHTML = `<button class="status-tab ${state.status === "all" ? "active" : ""}" data-status-tab="all">All <b>${rows.length}</b></button>${statusCounts.map(([status, count]) => `<button class="status-tab ${state.status === status ? "active" : ""}" data-status-tab="${escapeHtml(status)}">${escapeHtml(status)} <b>${count}</b></button>`).join("")}`;
+  $("group-tabs").innerHTML = `<button class="status-tab ${!state.group ? "active" : ""}" data-group-tab="">All groups</button>${(state.workspace.groups ?? []).map((group) => `<button class="status-tab ${state.group === group.name ? "active" : ""}" data-group-tab="${escapeHtml(group.name)}">${escapeHtml(group.name)}</button>`).join("")}`;
 }
 
 function renderDetails() {
@@ -135,6 +148,7 @@ function render() {
   renderTable();
   renderDetails();
   renderClusters();
+  renderTimeline();
   document.querySelectorAll("[data-view]").forEach((item) => item.classList.toggle("active", item.dataset.view === state.view));
   $("notice").textContent = state.notice;
   $("start-pipeline").hidden = Boolean(state.config?.hideWriteActions || state.config?.readOnly);
@@ -187,7 +201,10 @@ async function startPipeline() {
   if (!project) { state.notice = "Start pipeline requires a configured GitLab project."; render(); return; }
   const branch = window.prompt("Branch or tag", project.defaultBranch ?? "main");
   if (!branch) return;
-  const response = await fetch(apiUrl("/api/pipelines/start"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider: "gitlab", projectId: project.providerProjectId ?? project.id, branch, variables: {} }) });
+  const variableText = window.prompt("Pipeline variables as JSON", "{}");
+  let variables = {};
+  if (variableText) { try { variables = JSON.parse(variableText); } catch { state.notice = "Variables must be valid JSON."; render(); return; } }
+  const response = await fetch(apiUrl("/api/pipelines/start"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider: "gitlab", projectId: project.providerProjectId ?? project.id, branch, variables }) });
   const result = await response.json();
   state.notice = response.ok ? "Pipeline created." : result.error ?? "Unable to create pipeline.";
   render();
@@ -199,6 +216,10 @@ document.addEventListener("click", async (event) => {
   if (view) { state.view = view.dataset.view; state.search = ""; state.status = "all"; state.group = ""; state.branch = ""; state.trigger = ""; state.topic = ""; state.failedJob = ""; state.sortKey = "updatedAt"; render(); return; }
   const sort = event.target.closest("[data-sort]");
   if (sort) { state.sortDirection = state.sortKey === sort.dataset.sort && state.sortDirection === "asc" ? "desc" : "asc"; state.sortKey = sort.dataset.sort; renderTable(); return; }
+  const statusTab = event.target.closest("[data-status-tab]");
+  if (statusTab) { state.status = statusTab.dataset.statusTab; renderTable(); return; }
+  const groupTab = event.target.closest("[data-group-tab]");
+  if (groupTab) { state.group = groupTab.dataset.groupTab; $("group-filter").value = state.group; renderTable(); return; }
   const row = event.target.closest("[data-row-id]");
   if (!row) return;
   const item = [...(state.workspace[viewDefinitions[state.view]?.key ?? "pipelines"] ?? [])].find((entry) => entry.id === row.dataset.rowId);
@@ -220,4 +241,5 @@ $("export-csv").addEventListener("click", exportCsv);
 $("start-pipeline").addEventListener("click", () => startPipeline().catch((error) => { state.notice = error.message; render(); }));
 $("simulate-event").addEventListener("click", async () => { const button = $("simulate-event"); button.disabled = true; button.textContent = "Publishing…"; await fetch("/api/simulate", { method: "POST" }); await loadWorkspace(); button.disabled = false; button.textContent = "+ Simulate event"; });
 
+setInterval(() => { if (document.visibilityState === "visible") loadWorkspace().catch(() => {}); }, 30_000);
 loadWorkspace().catch((error) => { $("notice").textContent = error.message; });

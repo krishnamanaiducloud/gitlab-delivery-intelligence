@@ -143,7 +143,17 @@ export function calculateRisk(pipeline) {
   return { score: normalized, level, reasons, recommendation };
 }
 
-export function buildDashboard(pipelines) {
+export function evaluatePolicy(pipeline, policy = {}) {
+  const maxRisk = Number(policy.maxRisk ?? 70);
+  const blockCritical = policy.blockCritical !== false;
+  const reasons = [];
+  if (pipeline.risk?.score >= maxRisk) reasons.push(`risk score ${pipeline.risk.score} meets or exceeds ${maxRisk}`);
+  if (blockCritical && Number(pipeline.vulnerabilities?.critical ?? 0) > 0) reasons.push("critical vulnerability evidence is present");
+  if (Number(pipeline.failedTests ?? 0) > Number(policy.maxFailedTests ?? 0)) reasons.push("failing tests exceed the promotion policy");
+  return { allowed: reasons.length === 0, reasons, policy: { maxRisk, blockCritical, maxFailedTests: Number(policy.maxFailedTests ?? 0) } };
+}
+
+export function buildDashboard(pipelines, policy = {}) {
   const completed = pipelines.filter((pipeline) => pipeline.status !== "running");
   const successful = completed.filter((pipeline) => pipeline.status === "success");
   const failed = completed.filter((pipeline) => pipeline.status === "failed");
@@ -158,16 +168,32 @@ export function buildDashboard(pipelines) {
     clusters.set(pipeline.failureSignature, cluster);
   }
 
+  const enriched = pipelines.map((pipeline) => {
+    const risk = calculateRisk(pipeline);
+    return { ...pipeline, risk, policy: evaluatePolicy({ ...pipeline, risk }, policy) };
+  });
+  const deployments = enriched.filter((pipeline) => Number(pipeline.deploys ?? 0) > 0);
+  const leadTimes = enriched.map((pipeline) => Number(pipeline.leadTimeSec ?? pipeline.durationSec ?? 0)).filter((value) => value > 0).sort((a, b) => a - b);
+  const recoveryTimes = enriched.map((pipeline) => Number(pipeline.recoveryTimeSec ?? 0)).filter((value) => value > 0).sort((a, b) => a - b);
+  const median = (values) => values[Math.floor(values.length / 2)] ?? 0;
   return {
-    pipelines: pipelines.map((pipeline) => ({ ...pipeline, risk: calculateRisk(pipeline) })),
+    pipelines: enriched,
     metrics: {
       active: pipelines.filter((pipeline) => pipeline.status === "running").length,
       successRate: completed.length ? Math.round((successful.length / completed.length) * 100) : 0,
       failed: failed.length,
       medianDurationSec: durations.sort((a, b) => a - b)[Math.floor(durations.length / 2)] ?? 0,
       deployments: pipelines.reduce((sum, pipeline) => sum + pipeline.deploys, 0),
-      riskAlerts: pipelines.filter((pipeline) => calculateRisk(pipeline).level === "high").length
+      riskAlerts: enriched.filter((pipeline) => pipeline.risk.level === "high").length,
+      policyBlocked: enriched.filter((pipeline) => !pipeline.policy.allowed).length,
+      dora: {
+        deploymentFrequency: deployments.length,
+        leadTimeSec: median(leadTimes),
+        changeFailureRate: completed.length ? Math.round((failed.length / completed.length) * 100) : 0,
+        recoveryTimeSec: median(recoveryTimes)
+      }
     },
+    deploymentTimeline: deployments.sort((a, b) => new Date(b.startedAt ?? 0) - new Date(a.startedAt ?? 0)).slice(0, 20).map((pipeline) => ({ id: pipeline.id, provider: pipeline.provider, project: pipeline.project, status: pipeline.status, deployedAt: pipeline.startedAt, commit: pipeline.commit, owner: pipeline.owner, webUrl: pipeline.webUrl })),
     failureClusters: [...clusters.values()]
       .map((cluster) => ({ ...cluster, projects: [...cluster.projects] }))
       .sort((a, b) => b.count - a.count),

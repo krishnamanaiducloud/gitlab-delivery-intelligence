@@ -20,12 +20,25 @@ export class GitLabClient {
   }
 
   async request(path, options = {}) {
-    const response = await fetch(`${this.baseUrl}/api/v4${path}`, {
-      ...options,
-      headers: { "content-type": "application/json", "private-token": this.token, ...(options.headers ?? {}) }
-    });
-    if (!response.ok) throw new Error(`GitLab API ${response.status} for ${path}`);
-    return response.status === 204 ? null : response.json();
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const response = await fetch(`${this.baseUrl}/api/v4${path}`, { ...options, headers: { "content-type": "application/json", "private-token": this.token, ...(options.headers ?? {}) } });
+      if (response.ok) return response.status === 204 ? null : response.json();
+      if (![429, 500, 502, 503, 504].includes(response.status) || attempt === 2) throw new Error(`GitLab API ${response.status} for ${path}`);
+      const retryAfter = Number(response.headers.get("retry-after") ?? 0);
+      await new Promise((resolve) => setTimeout(resolve, Math.min(2000, Math.max(100, retryAfter * 1000 || 250 * (attempt + 1)))));
+    }
+  }
+
+  async requestAll(path, maxPages = 20) {
+    const values = [];
+    for (let page = 1; page <= maxPages; page += 1) {
+      const separator = path.includes("?") ? "&" : "?";
+      const pageValues = await this.request(`${path}${separator}per_page=100&page=${page}`);
+      const batch = asArray(pageValues);
+      values.push(...batch);
+      if (batch.length < 100) break;
+    }
+    return values;
   }
 
   listGroups() {
@@ -37,7 +50,7 @@ export class GitLabClient {
 
   async listProjects(groups = []) {
     const source = await Promise.all(groups.map(async (group) => {
-      const values = await this.request(`/groups/${encodeURIComponent(group.id)}/projects?include_subgroups=${this.includeSubgroups}&with_shared=false&per_page=100&order_by=last_activity_at&sort=desc`);
+      const values = await this.requestAll(`/groups/${encodeURIComponent(group.id)}/projects?include_subgroups=${this.includeSubgroups}&with_shared=false&order_by=last_activity_at&sort=desc`);
       return asArray(values).filter((project) => !this.skipProjectIds.has(String(project.id))).map((project) => ({ ...project, __groupId: group.id, __groupName: group.name }));
     }));
     return source.flat();
@@ -45,19 +58,19 @@ export class GitLabClient {
 
   listPipelines(projectId) {
     const updatedAfter = new Date(Date.now() - Math.max(1, this.historyDays) * 86_400_000).toISOString();
-    return this.request(`/projects/${encodeURIComponent(projectId)}/pipelines?per_page=50&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(updatedAfter)}`);
+    return this.requestAll(`/projects/${encodeURIComponent(projectId)}/pipelines?order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(updatedAfter)}`);
   }
 
   listSchedules(projectId) {
-    return this.request(`/projects/${encodeURIComponent(projectId)}/pipeline_schedules`);
+    return this.requestAll(`/projects/${encodeURIComponent(projectId)}/pipeline_schedules`);
   }
 
   listBranches(projectId) {
-    return this.request(`/projects/${encodeURIComponent(projectId)}/repository/branches?per_page=100&order_by=updated`);
+    return this.requestAll(`/projects/${encodeURIComponent(projectId)}/repository/branches?order_by=updated`);
   }
 
   listJobs(projectId) {
-    return this.request(`/projects/${encodeURIComponent(projectId)}/jobs?per_page=100&order_by=updated_at&sort=desc`);
+    return this.requestAll(`/projects/${encodeURIComponent(projectId)}/jobs?order_by=updated_at&sort=desc`);
   }
 
   pipelineActionById(projectId, pipelineId, action) {
@@ -79,7 +92,9 @@ export class GitLabClient {
   async downloadArtifact(itemOrProjectId, maybeJobId) {
     const projectId = typeof itemOrProjectId === "object" ? itemOrProjectId.projectId : itemOrProjectId;
     const jobId = typeof itemOrProjectId === "object" ? itemOrProjectId.jobId : maybeJobId;
-    const response = await fetch(`${this.baseUrl}/api/v4/projects/${encodeURIComponent(projectId)}/jobs/${encodeURIComponent(jobId)}/artifacts`, { headers: { "private-token": this.token } });
+    const artifactPath = typeof itemOrProjectId === "object" ? itemOrProjectId.artifactPath : null;
+    const suffix = artifactPath ? `/artifacts/${String(artifactPath).split("/").map(encodeURIComponent).join("/")}` : "/artifacts";
+    const response = await fetch(`${this.baseUrl}/api/v4/projects/${encodeURIComponent(projectId)}/jobs/${encodeURIComponent(jobId)}${suffix}`, { headers: { "private-token": this.token } });
     if (!response.ok) throw new Error(`GitLab API ${response.status} while downloading artifact`);
     return { contentType: response.headers.get("content-type") ?? "application/octet-stream", bytes: Buffer.from(await response.arrayBuffer()) };
   }
@@ -200,7 +215,8 @@ export class GitLabClient {
         filename: artifact.filename,
         sizeBytes: artifact.size ?? 0,
         expireAt: artifact.expire_at,
-        downloadUrl: `/api/artifacts/${encodeURIComponent(`gitlab-${projectId}-artifact-${job.jobId}-${artifact.filename}`)}/download?provider=gitlab&projectId=${encodeURIComponent(projectId)}&jobId=${encodeURIComponent(job.jobId)}`
+        artifactPath: artifact.filename,
+        downloadUrl: `/api/artifacts/${encodeURIComponent(`gitlab-${projectId}-artifact-${job.jobId}-${artifact.filename}`)}/download?provider=gitlab&projectId=${encodeURIComponent(projectId)}&jobId=${encodeURIComponent(job.jobId)}&artifactPath=${encodeURIComponent(artifact.filename)}`
       })));
       const failedByPipeline = new Map();
       for (const job of normalizedJobs.filter((item) => ["failed", "canceled", "canceling"].includes(item.status))) {

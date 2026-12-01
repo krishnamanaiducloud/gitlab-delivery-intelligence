@@ -17,7 +17,7 @@ The same chart is available as an OCI artifact:
 ```sh
 helm upgrade --install gitlab-lens \
   oci://docker.io/mohankrishna999/gitlab-lens-helm \
-  --version 0.4.0 \
+  --version 0.5.0 \
   --namespace gitlab-lens \
   --create-namespace
 ```
@@ -29,7 +29,7 @@ development-only troubleshooting:
 helm upgrade --install gitlab-lens \
   deploy/helm/delivery-observatory \
   --set image.repository=docker.io/mohankrishna999/gitlab-lens \
-  --set image.tag=0.4.0-debug \
+  --set image.tag=0.5.0-debug \
   --set image.digest=""
 ```
 

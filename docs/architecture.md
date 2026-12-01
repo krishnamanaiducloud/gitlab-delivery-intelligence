@@ -32,13 +32,10 @@ event store belong in a multi-replica production deployment.
 
 Risk is a bounded score from 0 to 100. It combines pipeline state, failing tests, flaky-test signals, vulnerability severity, duration, and change-surface size. Every score carries reasons and a recommendation. This makes the system auditable and gives future policy engines a stable contract.
 
-## Planned production boundary
+## Enterprise deployment boundary
 
-- GitLab webhook receiver with replay protection and idempotency keys.
-- PostgreSQL for normalized history and ClickHouse for high-volume analytics.
-- A queue-backed projection worker for event ingestion and recomputation.
+- Durable queues/event stores for multi-replica history.
 - OIDC authentication, tenant isolation, role-based controls, and an append-only audit log.
-- A policy-as-code layer that can explain why a promotion was allowed or held.
 
 ## Independence record
 

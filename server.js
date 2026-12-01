@@ -11,13 +11,15 @@ const publicRoot = path.join(root, "public");
 const port = Number(process.env.PORT ?? 8080);
 const basePath = String(process.env.BASE_PATH ?? "").trim().replace(/^\/+|\/+$/g, "");
 const routeBasePath = basePath ? `/${basePath}` : "";
-const version = "0.4.0";
+const version = "0.5.0";
 const providers = createConfiguredProviders();
 const providerMap = new Map(providers.map((provider) => [provider.provider, provider]));
 const remoteEnabled = providers.length > 0;
 const cacheTtlSeconds = Number(process.env.DELIVERY_CACHE_TTL_SECONDS ?? process.env.GITLAB_CACHE_TTL_SECONDS ?? 60);
 const apiReadOnly = String(process.env.API_READ_ONLY ?? "true") !== "false";
 const hideWriteActions = String(process.env.UI_HIDE_WRITE_ACTIONS ?? "false") === "true";
+const promotionPolicy = (() => { try { return JSON.parse(process.env.DELIVERY_POLICY_JSON ?? "{}"); } catch { return {}; } })();
+const ownershipMap = (() => { try { return JSON.parse(process.env.DELIVERY_OWNERSHIP_JSON ?? "{}"); } catch { return {}; } })();
 let workspaceCache = null;
 let pipelines = [...demoPipelines];
 let sequence = 1900;
@@ -51,18 +53,26 @@ function readBody(request) {
   });
 }
 
+function applyGovernance(workspace) {
+  workspace.dashboard = buildDashboard(workspace.dashboard.pipelines, promotionPolicy);
+  const ownerFor = (item) => ownershipMap[item.project] ?? ownershipMap[item.path] ?? ownershipMap[item.name] ?? item.owner;
+  workspace.projects = (workspace.projects ?? []).map((project) => ({ ...project, owner: ownerFor(project) }));
+  workspace.dashboard.pipelines = workspace.dashboard.pipelines.map((pipeline) => ({ ...pipeline, owner: ownerFor(pipeline) }));
+  return workspace;
+}
+
 async function getWorkspace() {
   if (remoteEnabled || ingestedWorkspaces.length) {
     if (workspaceCache && workspaceCache.expiresAt > Date.now()) return workspaceCache.value;
     const results = await Promise.allSettled(providers.map((provider) => provider.loadWorkspace()));
     const workspaces = results.filter((result) => result.status === "fulfilled").map((result) => result.value);
     if (!workspaces.length && !ingestedWorkspaces.length) throw new Error(results.map((result) => result.reason?.message ?? "provider failed").join("; "));
-    const value = mergeWorkspaces([...workspaces, ...ingestedWorkspaces], providers, ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean));
+    const value = applyGovernance(mergeWorkspaces([...workspaces, ...ingestedWorkspaces], providers, ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)));
     value.providerErrors = results.map((result, index) => result.status === "rejected" ? { provider: providers[index].provider, error: result.reason?.message ?? "provider failed" } : null).filter(Boolean);
     workspaceCache = { value, expiresAt: Date.now() + Math.max(5, cacheTtlSeconds) * 1000 };
     return value;
   }
-  return buildDemoWorkspace(pipelines);
+  return applyGovernance(buildDemoWorkspace(pipelines));
 }
 
 async function serveStatic(response, pathname) {
@@ -82,7 +92,7 @@ async function serveStatic(response, pathname) {
 async function handleApi(request, response, url) {
   if (request.method === "GET" && (url.pathname === "/api/health" || url.pathname === "/health")) return writeJson(response, 200, { status: "ok", service: "gitlab-lens", version, mode: remoteEnabled || ingestedWorkspaces.length ? "providers" : "demo", providers: [...new Set([...providers.map((provider) => provider.provider), ...ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)])] });
   if (request.method === "GET" && url.pathname === "/api/config") {
-    return writeJson(response, 200, { mode: remoteEnabled || ingestedWorkspaces.length ? "providers" : "demo", basePath: routeBasePath || "/", providers: [...new Set([...providers.map((provider) => provider.provider), ...ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)])], cacheTtlSeconds, pipelineHistoryDays: Number(process.env.PIPELINE_HISTORY_DAYS ?? process.env.GITLAB_PIPELINE_HISTORY_DAYS ?? 5), readOnly: apiReadOnly, hideWriteActions, features: ["groups", "latest-pipelines", "pipelines", "schedules", "projects", "branches", "jobs", "artifacts", "sorting", "filtering", "topic-filters", "failed-job-filters", "csv-export", "favorites", "pinned-pipelines", "pipeline-actions", "schedule-actions", "start-pipeline", "artifact-downloads", "prometheus-metrics", "multi-provider-aggregation", "universal-canonical-ingestion"] });
+    return writeJson(response, 200, { mode: remoteEnabled || ingestedWorkspaces.length ? "providers" : "demo", basePath: routeBasePath || "/", providers: [...new Set([...providers.map((provider) => provider.provider), ...ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)])], cacheTtlSeconds, pipelineHistoryDays: Number(process.env.PIPELINE_HISTORY_DAYS ?? process.env.GITLAB_PIPELINE_HISTORY_DAYS ?? 5), readOnly: apiReadOnly, hideWriteActions, policy: { maxRisk: Number(promotionPolicy.maxRisk ?? 70), blockCritical: promotionPolicy.blockCritical !== false, maxFailedTests: Number(promotionPolicy.maxFailedTests ?? 0) }, features: ["groups", "latest-pipelines", "pipelines", "schedules", "projects", "branches", "jobs", "artifacts", "sorting", "filtering", "topic-filters", "failed-job-filters", "csv-export", "favorites", "pinned-pipelines", "pipeline-actions", "schedule-actions", "start-pipeline", "artifact-downloads", "prometheus-metrics", "dora-metrics", "deployment-timeline", "security-evidence", "policy-gates", "multi-provider-aggregation", "universal-canonical-ingestion"] });
   }
   if (request.method === "GET" && url.pathname === "/metrics/prometheus") {
     const workspace = await getWorkspace();

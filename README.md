@@ -17,7 +17,7 @@ custom base paths, and Prometheus metrics.
 - Explainable scoring: every risk score includes the contributing signals and recommended control.
 - Failure clustering: repeated failure signatures are grouped so teams can fix systemic issues rather than retry individual pipelines.
 - Security-aware controls: critical and high vulnerability signals participate in promotion risk.
-- Event boundary: the current simulator uses the same API boundary planned for GitLab webhooks.
+- Event boundary: built-in adapters and canonical webhooks feed the same normalized workspace.
 
 Compared with a conventional GitLab CI dashboard, this product is decision-first. A
 pipeline list answers “what is running?”; Delivery Observatory also answers “should
@@ -118,8 +118,8 @@ The repository provides two explicit image contracts:
 Published images:
 
 ```text
-docker.io/mohankrishna999/gitlab-lens:0.4.0
-docker.io/mohankrishna999/gitlab-lens:0.4.0-debug
+docker.io/mohankrishna999/gitlab-lens:0.5.0
+docker.io/mohankrishna999/gitlab-lens:0.5.0-debug
 ```
 
 Both variants were tested with Trivy (zero findings) and Grype with `--only-fixed`
@@ -133,7 +133,7 @@ non-root, read-only deployment and has an opt-in OpenShift Route:
 ```sh
 helm upgrade --install gitlab-lens \
   oci://docker.io/mohankrishna999/gitlab-lens-helm \
-  --version 0.4.0 \
+  --version 0.5.0 \
   --namespace gitlab-lens \
   --create-namespace
 ```
@@ -146,12 +146,10 @@ Artifact Hub catalogs Helm repositories and OCI charts; it is not the chart stor
 registry. The chart is published to the Docker Hub OCI endpoint above and can be
 added to Artifact Hub as an OCI Helm repository.
 
-## Roadmap
+## Enterprise deployment boundary
 
-1. Add signed GitLab webhook ingestion and idempotent event storage.
-2. Add repository/project ownership mapping and OIDC/RBAC.
-3. Add DORA metrics, change-failure correlation, and deployment timelines.
-4. Add SBOM/CVE evidence and policy-as-code promotion gates.
-5. Add benchmark fixtures and a reproducible comparison of event-driven versus polling ingestion.
+The application is intentionally stateless and non-enterprise by default. Durable
+queues/event stores, OIDC, tenant isolation, RBAC, and append-only audit storage
+should be selected and deployed by the consuming organization.
 
 See [the architecture note](docs/architecture.md) for the design boundary and independence record.

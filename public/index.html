@@ -26,7 +26,7 @@
           <a class="nav-link" href="#favorites" data-view="favorites"><span>★</span>Favorites</a>
           <a class="nav-link" href="#failures" data-view="overview"><span>!</span>Risk clusters <em id="nav-alert-count">0</em></a>
         </nav>
-        <div class="sidebar-footer"><div class="signal"><span class="pulse"></span>Ingestion healthy</div><div class="version">v0.4.0 · GitLab Lens</div></div>
+        <div class="sidebar-footer"><div class="signal"><span class="pulse"></span>Ingestion healthy</div><div class="version">v0.5.0 · GitLab Lens</div></div>
       </aside>
 
       <main class="main" id="overview">
@@ -38,12 +38,17 @@
           <article class="metric-card"><div class="metric-top"><span>Active now</span><span class="metric-icon blue">◉</span></div><strong id="active-count">—</strong><span class="metric-note">Pipelines in flight</span><div class="progress"><span id="active-progress"></span></div></article>
           <article class="metric-card"><div class="metric-top"><span>Risk alerts</span><span class="metric-icon red">!</span></div><strong id="risk-count">—</strong><span class="metric-note danger">Needs attention</span><div class="risk-bar"><span id="risk-progress"></span></div></article>
           <article class="metric-card"><div class="metric-top"><span>Median cycle</span><span class="metric-icon violet">◷</span></div><strong id="median-cycle">—</strong><span class="metric-note">Across completed runs</span><div class="sparkline violet-lines"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
+          <article class="metric-card"><div class="metric-top"><span>Deployments</span><span class="metric-icon blue">↗</span></div><strong id="dora-deployments">—</strong><span class="metric-note">DORA delivery frequency</span></article>
+          <article class="metric-card"><div class="metric-top"><span>Change failure</span><span class="metric-icon red">!</span></div><strong id="dora-failure-rate">—</strong><span class="metric-note">Failed completed runs</span></article>
+          <article class="metric-card"><div class="metric-top"><span>Policy blocks</span><span class="metric-icon violet">⌑</span></div><strong id="policy-blocked">—</strong><span class="metric-note">Promotion gates triggered</span></article>
         </section>
 
         <section class="content-grid">
           <article class="panel pipeline-panel" id="pipelines">
             <div class="panel-heading"><div><h3 id="table-title">Pipelines</h3><p id="table-subtitle">Loading GitLab workspace…</p></div><button class="ghost-button" id="refresh">↻ Refresh</button></div>
             <div class="filters"><label class="search"><span>⌕</span><input id="search" placeholder="Search projects, branches, jobs, or files" /></label><input id="group-filter" placeholder="Group" /><input id="branch-filter" placeholder="Branch" /><input id="trigger-filter" placeholder="Trigger" /><input id="topic-filter" placeholder="Topic" /><input id="failed-job-filter" placeholder="Failed job" /><select id="status-filter" aria-label="Filter by status"><option value="all">All statuses</option></select></div>
+            <div id="status-tabs" class="status-tabs"></div>
+            <div id="group-tabs" class="group-tabs"></div>
             <div class="toolbar-actions"><button class="ghost-button" id="export-csv">Export CSV</button><button class="primary-button" id="start-pipeline">Start pipeline</button></div>
             <div id="notice" class="notice" role="status"></div>
             <div class="table-wrap"><table><thead><tr id="table-head"></tr></thead><tbody id="table-rows"></tbody></table></div>
@@ -51,6 +56,8 @@
           </article>
           <aside class="panel insight-panel" id="controls"><div class="panel-heading"><div><h3>Decision trace</h3><p id="detail-subtitle">Select a pipeline to inspect its signal.</p></div><span class="trace-icon">✦</span></div><div id="detail-content"><div class="empty-trace"><div class="trace-orb">◈</div><p>Risk is not a black box.</p><span>Choose a pipeline to see the factors behind its recommendation.</span></div></div></aside>
         </section>
+
+        <section class="panel timeline-panel"><div class="panel-heading"><div><h3>Deployment timeline</h3><p>Recent delivery events and ownership.</p></div></div><div id="deployment-timeline" class="timeline-list"></div></section>
 
         <section class="bottom-grid" id="failures">
           <article class="panel"><div class="panel-heading"><div><h3>Repeat failure clusters</h3><p>Patterns worth fixing once, not retrying forever.</p></div><a href="#pipelines" class="text-link" data-view="pipelines">View pipelines →</a></div><div id="failure-clusters" class="cluster-list"></div></article>
