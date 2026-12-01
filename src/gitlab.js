@@ -5,7 +5,7 @@ const shortSha = (value) => String(value ?? "").slice(0, 7);
 const projectRef = (project) => project.path_with_namespace ?? project.path ?? project.name;
 
 export class GitLabClient {
-  constructor({ baseUrl, token, groupId, groupIds = [], historyDays = 30, includeSubgroups = true, onlyTopLevel = true, onlyGroupIds = [], skipGroupIds = [], skipProjectIds = [] }) {
+  constructor({ baseUrl, token, groupId, groupIds = [], historyDays = 30, includeSubgroups = true, onlyTopLevel = true, onlyGroupIds = [], skipGroupIds = [], skipProjectIds = [], maxProjects = 200, maxPipelinesPerProject = 500, maxSchedulesPerProject = 100, maxBranchesPerProject = 500, maxJobsPerProject = 500, maxPages = 20, concurrency = 4, requestTimeoutMs = 30000 }) {
     this.baseUrl = baseUrl.replace(/\/$/, "");
     this.token = token;
     this.groupId = groupId;
@@ -16,12 +16,20 @@ export class GitLabClient {
     this.onlyGroupIds = new Set(onlyGroupIds.map(String));
     this.skipGroupIds = new Set(skipGroupIds.map(String));
     this.skipProjectIds = new Set(skipProjectIds.map(String));
+    this.maxProjects = Math.max(1, Number(maxProjects) || 200);
+    this.maxPipelinesPerProject = Math.max(1, Number(maxPipelinesPerProject) || 500);
+    this.maxSchedulesPerProject = Math.max(1, Number(maxSchedulesPerProject) || 100);
+    this.maxBranchesPerProject = Math.max(1, Number(maxBranchesPerProject) || 500);
+    this.maxJobsPerProject = Math.max(1, Number(maxJobsPerProject) || 500);
+    this.maxPages = Math.max(1, Number(maxPages) || 20);
+    this.concurrency = Math.max(1, Number(concurrency) || 4);
+    this.requestTimeoutMs = Math.max(1000, Number(requestTimeoutMs) || 30000);
     this.provider = "gitlab";
   }
 
   async request(path, options = {}) {
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      const response = await fetch(`${this.baseUrl}/api/v4${path}`, { ...options, headers: { "content-type": "application/json", "private-token": this.token, ...(options.headers ?? {}) } });
+      const response = await fetch(`${this.baseUrl}/api/v4${path}`, { ...options, signal: AbortSignal.timeout(this.requestTimeoutMs), headers: { "content-type": "application/json", "private-token": this.token, ...(options.headers ?? {}) } });
       if (response.ok) return response.status === 204 ? null : response.json();
       if (![429, 500, 502, 503, 504].includes(response.status) || attempt === 2) throw new Error(`GitLab API ${response.status} for ${path}`);
       const retryAfter = Number(response.headers.get("retry-after") ?? 0);
@@ -29,7 +37,7 @@ export class GitLabClient {
     }
   }
 
-  async requestAll(path, maxPages = 20) {
+  async requestAll(path, maxPages = this.maxPages) {
     const values = [];
     for (let page = 1; page <= maxPages; page += 1) {
       const separator = path.includes("?") ? "&" : "?";
@@ -42,7 +50,10 @@ export class GitLabClient {
   }
 
   listGroups() {
-    return Promise.all(this.groupIds.map((groupId) => this.request(`/groups/${encodeURIComponent(groupId)}`))).then((groups) => groups.filter((group) => {
+    const groupsRequest = this.groupIds.length
+      ? Promise.all(this.groupIds.map((groupId) => this.request(`/groups/${encodeURIComponent(groupId)}`)))
+      : this.requestAll(`/groups?top_level_only=${this.onlyTopLevel}`);
+    return groupsRequest.then((groups) => asArray(groups).filter((group) => {
       const id = String(group.id);
       return !this.skipGroupIds.has(id) && (!this.onlyGroupIds.size || this.onlyGroupIds.has(id));
     }));
@@ -58,19 +69,19 @@ export class GitLabClient {
 
   listPipelines(projectId) {
     const updatedAfter = new Date(Date.now() - Math.max(1, this.historyDays) * 86_400_000).toISOString();
-    return this.requestAll(`/projects/${encodeURIComponent(projectId)}/pipelines?order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(updatedAfter)}`);
+    return this.requestAll(`/projects/${encodeURIComponent(projectId)}/pipelines?order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(updatedAfter)}`, Math.ceil(this.maxPipelinesPerProject / 100)).then((items) => items.slice(0, this.maxPipelinesPerProject));
   }
 
   listSchedules(projectId) {
-    return this.requestAll(`/projects/${encodeURIComponent(projectId)}/pipeline_schedules`);
+    return this.requestAll(`/projects/${encodeURIComponent(projectId)}/pipeline_schedules`, Math.ceil(this.maxSchedulesPerProject / 100)).then((items) => items.slice(0, this.maxSchedulesPerProject));
   }
 
   listBranches(projectId) {
-    return this.requestAll(`/projects/${encodeURIComponent(projectId)}/repository/branches?order_by=updated`);
+    return this.requestAll(`/projects/${encodeURIComponent(projectId)}/repository/branches?order_by=updated`, Math.ceil(this.maxBranchesPerProject / 100)).then((items) => items.slice(0, this.maxBranchesPerProject));
   }
 
   listJobs(projectId) {
-    return this.requestAll(`/projects/${encodeURIComponent(projectId)}/jobs?order_by=updated_at&sort=desc`);
+    return this.requestAll(`/projects/${encodeURIComponent(projectId)}/jobs?order_by=updated_at&sort=desc`, Math.ceil(this.maxJobsPerProject / 100)).then((items) => items.slice(0, this.maxJobsPerProject));
   }
 
   pipelineActionById(projectId, pipelineId, action) {
@@ -101,7 +112,7 @@ export class GitLabClient {
 
   async loadWorkspace() {
     const groups = await this.listGroups();
-    const sourceProjects = asArray(await this.listProjects(groups));
+    const sourceProjects = asArray(await this.listProjects(groups)).slice(0, this.maxProjects);
     const projects = sourceProjects.map((project) => ({
       id: String(project.id),
       provider: this.provider,
@@ -117,7 +128,7 @@ export class GitLabClient {
       lastActivityAt: project.last_activity_at,
       webUrl: project.web_url
     }));
-    const records = await Promise.all(sourceProjects.map(async (project, index) => {
+    const records = await mapWithConcurrency(sourceProjects, this.concurrency, async (project, index) => {
       const projectId = project.id;
       const [pipelines, schedules, branches, jobs] = await Promise.all([
         this.listPipelines(projectId).catch(() => []),
@@ -226,7 +237,7 @@ export class GitLabClient {
       }
       for (const pipeline of normalizedPipelines) pipeline.failedJobs = failedByPipeline.get(String(pipeline.pipelineId)) ?? [];
       return { normalizedPipelines, normalizedSchedules, normalizedBranches, normalizedJobs, artifacts };
-    }));
+    });
     const pipelines = records.flatMap((record) => record.normalizedPipelines);
     return {
       dashboard: buildDashboard(pipelines),
@@ -251,4 +262,18 @@ export class GitLabClient {
   startPipelineAction(item) {
     return this.startPipeline(item.projectId, item.branch, item.variables ?? {});
   }
+}
+
+async function mapWithConcurrency(items, concurrency, mapper) {
+  const output = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (true) {
+      const index = next++;
+      if (index >= items.length) return;
+      output[index] = await mapper(items[index], index);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => worker()));
+  return output;
 }

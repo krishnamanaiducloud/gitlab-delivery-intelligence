@@ -369,7 +369,7 @@ export class JenkinsClient {
 export function createConfiguredProviders(env = process.env) {
   const configured = new Map();
   const requested = String(env.DELIVERY_PROVIDERS ?? "").split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);
-  const hasGitLab = (env.GITLAB_TOKEN || env.GITLAB_API_TOKEN) && (env.GITLAB_GROUP_ID || env.GITLAB_GROUP_IDS);
+  const hasGitLab = env.GITLAB_TOKEN || env.GITLAB_API_TOKEN;
   const hasGitHub = env.GITHUB_TOKEN && (env.GITHUB_REPOS || env.GITHUB_ORG || env.GITHUB_OWNER);
   const hasJenkins = env.JENKINS_BASE_URL && env.JENKINS_USER && env.JENKINS_TOKEN;
   if ((requested.includes("gitlab") || (!requested.length && hasGitLab))) configured.set("gitlab", new GitLabClient({
@@ -382,7 +382,15 @@ export function createConfiguredProviders(env = process.env) {
     onlyTopLevel: String(env.GITLAB_GROUP_ONLY_TOP_LEVEL ?? "true") !== "false",
     onlyGroupIds: String(env.GITLAB_GROUP_ONLY_IDS ?? "").split(",").map((value) => value.trim()).filter(Boolean),
     skipGroupIds: String(env.GITLAB_GROUP_SKIP_IDS ?? "").split(",").map((value) => value.trim()).filter(Boolean),
-    skipProjectIds: String(env.GITLAB_PROJECT_SKIP_IDS ?? "").split(",").map((value) => value.trim()).filter(Boolean)
+    skipProjectIds: String(env.GITLAB_PROJECT_SKIP_IDS ?? "").split(",").map((value) => value.trim()).filter(Boolean),
+    maxProjects: Number(env.GITLAB_MAX_PROJECTS ?? 200),
+    maxPipelinesPerProject: Number(env.GITLAB_MAX_PIPELINES_PER_PROJECT ?? 500),
+    maxSchedulesPerProject: Number(env.GITLAB_MAX_SCHEDULES_PER_PROJECT ?? 100),
+    maxBranchesPerProject: Number(env.GITLAB_MAX_BRANCHES_PER_PROJECT ?? 500),
+    maxJobsPerProject: Number(env.GITLAB_MAX_JOBS_PER_PROJECT ?? 500),
+    maxPages: Number(env.GITLAB_MAX_PAGES ?? 20),
+    concurrency: Number(env.GITLAB_REQUEST_CONCURRENCY ?? 4),
+    requestTimeoutMs: Number(env.GITLAB_REQUEST_TIMEOUT_MS ?? 30000)
   }));
   if ((requested.includes("github") || (!requested.length && hasGitHub)) && hasGitHub) configured.set("github", new GitHubClient({ baseUrl: env.GITHUB_BASE_URL ?? "https://api.github.com", token: env.GITHUB_TOKEN, owner: env.GITHUB_OWNER, organization: env.GITHUB_ORG, repositories: String(env.GITHUB_REPOS ?? "").split(",").map((value) => value.trim()).filter(Boolean), historyDays: Number(env.PIPELINE_HISTORY_DAYS ?? 30) }));
   if ((requested.includes("jenkins") || (!requested.length && hasJenkins)) && hasJenkins) configured.set("jenkins", new JenkinsClient({ baseUrl: env.JENKINS_BASE_URL, user: env.JENKINS_USER, token: env.JENKINS_TOKEN, jobs: String(env.JENKINS_JOBS ?? "").split(",").map((value) => value.trim()).filter(Boolean), historyDays: Number(env.PIPELINE_HISTORY_DAYS ?? 30) }));

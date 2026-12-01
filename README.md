@@ -2,7 +2,7 @@
 
 Pipeline Atlas is a simple, independent delivery workspace for GitLab CI, GitHub Actions, Jenkins, and any CI/CD pipeline system. It brings pipelines, schedules, projects, branches, jobs, artifacts, and explainable delivery risk into one view.
 
-The application runs in demo mode without credentials and switches to provider mode when one or more provider credentials are configured. All configured providers are aggregated into one workspace.
+The application runs in demo mode without credentials and switches to provider mode when one or more provider credentials are configured. All configured providers are aggregated into one workspace. The UI has no personal name or hard-coded user identity; it renders the release version from the server.
 
 The GitLab adapter includes the full dashboard feature set: group and subgroup
 selection, project allow/deny lists, latest-pipeline and historical-pipeline views,
@@ -39,15 +39,18 @@ Open <http://localhost:8080>.
 
 ## Connect providers
 
-Without configuration, Pipeline Atlas uses safe demo data. To connect a GitLab group,
-provide the API URL, a read-capable personal/project token, and the group ID:
+Without configuration, Pipeline Atlas uses safe demo data. To connect GitLab, provide
+the API URL and a read-capable personal/project token:
 
 ```sh
 GITLAB_BASE_URL=https://gitlab.example.com \
 GITLAB_TOKEN=glpat-... \
-GITLAB_GROUP_ID=12345 \
 npm start
 ```
+
+`GITLAB_GROUP_ID` or `GITLAB_GROUP_IDS` is optional. When omitted, Pipeline Atlas
+discovers the top-level groups visible to the token, matching the original GitLab CI
+Dashboard behavior. Use the group variables to restrict discovery.
 
 To aggregate GitHub Actions and Jenkins as well, configure them in the same process:
 
@@ -118,8 +121,8 @@ The repository provides two explicit image contracts:
 Published images:
 
 ```text
-docker.io/mohankrishna999/pipeline-atlas:0.0.2
-docker.io/mohankrishna999/pipeline-atlas:0.0.2-debug
+docker.io/mohankrishna999/pipeline-atlas:0.0.3
+docker.io/mohankrishna999/pipeline-atlas:0.0.3-debug
 ```
 
 Both variants were tested with Trivy (zero findings) and Grype with `--only-fixed`
@@ -199,11 +202,16 @@ helm upgrade --install pipeline-atlas \
 ### GitLab CI
 
 Use `GITLAB_BASE_URL` and either `GITLAB_TOKEN` (preferred) or the compatible
-legacy name `GITLAB_API_TOKEN`. `GITLAB_GROUP_ID` or `GITLAB_GROUP_IDS` is
-required to activate the GitLab adapter. Optional filters include
+legacy name `GITLAB_API_TOKEN`. `GITLAB_GROUP_ID` or `GITLAB_GROUP_IDS` can
+restrict discovery to specific groups; when omitted, accessible top-level groups
+are discovered. Optional filters include
 `GITLAB_GROUP_INCLUDE_SUBGROUPS`, `GITLAB_GROUP_ONLY_TOP_LEVEL`,
 `GITLAB_GROUP_ONLY_IDS`, `GITLAB_GROUP_SKIP_IDS`, `GITLAB_PROJECT_SKIP_IDS`,
-and `GITLAB_PIPELINE_HISTORY_DAYS`.
+and `GITLAB_PIPELINE_HISTORY_DAYS`. To protect memory in large GitLab
+installations, the adapter also supports `GITLAB_MAX_PROJECTS` (default 200),
+`GITLAB_MAX_PIPELINES_PER_PROJECT` (500), `GITLAB_MAX_JOBS_PER_PROJECT` (500),
+`GITLAB_MAX_BRANCHES_PER_PROJECT` (500), `GITLAB_MAX_SCHEDULES_PER_PROJECT` (100),
+`GITLAB_REQUEST_CONCURRENCY` (4), and `GITLAB_REQUEST_TIMEOUT_MS` (30000).
 
 The old GitLab dashboard's `GITLAB_API_TOKEN` and `GITLAB_BASE_URL` can therefore
 be reused without renaming the Secret keys. `private-token` is the HTTP header

@@ -2,8 +2,8 @@
 
 The chart keeps cluster-specific behavior in values overlays. The application
 image and its restricted security context remain the same across profiles. The
-default production image is published as `0.0.2` and is pinned by digest in the
-chart's production values after release scanning.
+default production image is published as `0.0.3` and can be pinned by digest after
+the release scan.
 
 ```sh
 helm upgrade --install pipeline-atlas ./deploy/helm/pipeline-atlas \

@@ -159,6 +159,8 @@ async function loadWorkspace() {
   if (!response.ok) throw new Error((await response.json()).error ?? "Unable to load workspace");
   state.workspace = await response.json();
   state.config = configResponse.ok ? await configResponse.json() : {};
+  const version = state.config.version ?? state.workspace.version;
+  if (version) document.querySelector(".version").textContent = `v${version} · Pipeline Atlas`;
   render();
 }
 

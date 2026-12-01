@@ -25,6 +25,12 @@ test("GitLab dashboard compatibility settings are accepted", () => {
   assert.deepEqual([...provider.skipProjectIds], ["99"]);
 });
 
+test("GitLab activates with the legacy token and base URL without a group ID", () => {
+  const [provider] = createConfiguredProviders({ GITLAB_API_TOKEN: "test", GITLAB_BASE_URL: "https://gitlab.example.test" });
+  assert.equal(provider.provider, "gitlab");
+  assert.deepEqual(provider.groupIds, []);
+});
+
 test("provider workspaces merge into one dashboard", () => {
   const providers = [{ provider: "gitlab" }, { provider: "github" }];
   const workspace = mergeWorkspaces([

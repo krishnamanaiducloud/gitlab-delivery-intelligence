@@ -27,11 +27,11 @@
           <a class="nav-link" href="#favorites" data-view="favorites"><span>★</span>Favorites</a>
           <a class="nav-link" href="#failures" data-view="overview"><span>!</span>Risk clusters <em id="nav-alert-count">0</em></a>
         </nav>
-        <div class="sidebar-footer"><div class="signal"><span class="pulse"></span>Ingestion healthy</div><div class="version">v0.0.2 · Pipeline Atlas</div></div>
+        <div class="sidebar-footer"><div class="signal"><span class="pulse"></span>Ingestion healthy</div><div class="version">Pipeline Atlas</div></div>
       </aside>
 
       <main class="main" id="overview">
-        <header class="topbar"><div><p class="eyebrow">DELIVERY WORKSPACE</p><h1>Good morning, Mohan</h1></div><div class="top-actions"><button class="icon-button" title="Notifications">♧</button><div class="avatar">MP</div></div></header>
+        <header class="topbar"><div><p class="eyebrow">DELIVERY WORKSPACE</p><h1>Pipeline delivery workspace</h1></div><div class="top-actions"><button class="icon-button" title="Notifications">♧</button><div class="avatar" aria-hidden="true">PA</div></div></header>
         <section class="hero-row"><div><p class="eyebrow accent">GITLAB LENS</p><h2>Every delivery signal in one place.</h2><p class="hero-copy">GitLab CI, GitHub Actions, Jenkins, schedules, jobs, artifacts, and explainable risk without switching tabs.</p></div><button id="simulate-event" class="primary-button">+ Simulate event</button></section>
 
         <section class="metric-grid" aria-label="Delivery metrics">
@@ -69,7 +69,7 @@
     </div>
     <script>
       document.querySelector('.brand span:last-child').innerHTML = 'pipeline<br /><strong>atlas</strong>';
-      document.querySelector('.version').textContent = 'v0.0.2 · Pipeline Atlas';
+      document.querySelector('.version').textContent = 'Pipeline Atlas';
       document.querySelector('.eyebrow.accent').textContent = 'PIPELINE ATLAS';
       document.querySelector('.hero-copy').textContent = 'GitLab CI, GitHub Actions, Jenkins, and every CI/CD provider with schedules, jobs, artifacts, and explainable risk without switching tabs.';
       document.querySelector('.footer span').textContent = 'Pipeline Atlas · one view for every delivery system';

@@ -3,7 +3,7 @@ name: pipeline-atlas-helm
 description: Provider-neutral CI/CD pipelines, schedules, projects, jobs, artifacts, and delivery risk.
 type: application
 version: 0.0.3
-appVersion: "0.0.2"
+appVersion: "0.0.3"
 kubeVersion: ">=1.25.0-0"
 home: https://github.com/krishnamanaiducloud/pipeline-atlas
 sources:
@@ -15,4 +15,4 @@ annotations:
   artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/images: |
     - name: pipeline-atlas
-      image: docker.io/mohankrishna999/pipeline-atlas:0.0.2
+      image: docker.io/mohankrishna999/pipeline-atlas:0.0.3
