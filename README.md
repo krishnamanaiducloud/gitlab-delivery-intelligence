@@ -309,6 +309,24 @@ HTTP chart repository that contains an `index.yaml`. Artifact Hub catalogs the
 OCI chart but does not replace the OCI registry and does not change the install
 command.
 
+### Artifact Hub repository metadata
+
+The repository metadata is stored in
+`docs/metadata/artifacthub-repo.yml`. It contains the Artifact Hub repository ID
+shown for `k8s-ai-sre` in the control panel. For an OCI Helm repository,
+`artifacthub-repo.yml` is published as a separate artifact with the special tag
+`artifacthub.io`; it is not added to the `.tgz` chart package.
+
+After authenticating to Docker Hub, publish it with ORAS:
+
+```sh
+oras push registry-1.docker.io/mohankrishna999/k8s-ai-sre:artifacthub.io \
+  --config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
+  docs/metadata/artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
+```
+
+Artifact Hub will read the metadata on its next repository processing cycle.
+
 ### Non-root and OpenShift random UID
 
 The production and debug images run without root privileges. The chart sets
