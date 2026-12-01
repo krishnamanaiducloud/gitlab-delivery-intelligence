@@ -114,6 +114,17 @@ startupProbe:
 env: []
 envFrom: []
 
+# Secret handling is opt-in. Keep real credentials out of chart values and Git;
+# use existingSecret for a Secret managed separately, or set create=true with
+# stringData supplied through a private values file or --set-file.
+secret:
+  create: false
+  name: ""
+  existingSecret: ""
+  type: Opaque
+  annotations: {}
+  stringData: {}
+
 nodeSelector: {}
 tolerations: []
 affinity: {}

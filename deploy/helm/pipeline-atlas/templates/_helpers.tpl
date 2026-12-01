@@ -30,3 +30,13 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{- define "pipeline-atlas.secretName" -}}
+{{- if .Values.secret.existingSecret }}
+{{- .Values.secret.existingSecret | trunc 63 | trimSuffix "-" }}
+{{- else if .Values.secret.name }}
+{{- .Values.secret.name | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- include "pipeline-atlas.fullname" . }}
+{{- end }}
+{{- end }}

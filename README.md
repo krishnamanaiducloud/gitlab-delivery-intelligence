@@ -134,7 +134,7 @@ manifests. Render the exact YAML for manual review or `kubectl`/`oc` application
 ```sh
 helm template pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.2 \
+  --version 0.0.3 \
   --namespace pipeline-atlas \
   -f deploy/helm/pipeline-atlas/profiles/kubernetes.yaml \
   > pipeline-atlas-rendered.yaml
@@ -144,7 +144,25 @@ kubectl apply -f pipeline-atlas-rendered.yaml
 oc apply -f pipeline-atlas-rendered.yaml
 ```
 
-Create the provider Secret separately and do not commit real tokens:
+Create the provider Secret separately and do not commit real tokens. The chart
+also includes an opt-in `templates/secret.yaml`; use it only with a private
+values file when the Secret should be managed by Helm:
+
+```yaml
+secret:
+  create: true
+  name: pipeline-atlas-providers
+  stringData:
+    GITLAB_BASE_URL: https://gitlab.example.com
+    GITLAB_TOKEN: replace-with-a-read-api-token
+    GITLAB_GROUP_ID: "12345"
+```
+
+When `secret.create` is true, the Secret is automatically loaded into the
+Deployment. For production, prefer a separately managed Secret and set
+`secret.existingSecret` instead. Never commit real tokens.
+
+Example separately managed Secret:
 
 ```yaml
 apiVersion: v1
@@ -163,9 +181,8 @@ Reference that Secret through a small private values file, for example
 `pipeline-atlas-private-values.yaml`:
 
 ```yaml
-envFrom:
-  - secretRef:
-      name: pipeline-atlas-providers
+secret:
+  existingSecret: pipeline-atlas-providers
 ```
 
 Install a profile and the private values together:
@@ -173,7 +190,7 @@ Install a profile and the private values together:
 ```sh
 helm upgrade --install pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.2 \
+  --version 0.0.3 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/kubernetes.yaml \
   -f pipeline-atlas-private-values.yaml
@@ -228,14 +245,14 @@ View the defaults from the published OCI chart:
 ```sh
 helm show values \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.2
+  --version 0.0.3
 ```
 
 Download the chart, templates, and profile files locally:
 
 ```sh
 helm pull oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.2 --untar --untardir ./vendor
+  --version 0.0.3 --untar --untardir ./vendor
 ```
 
 Inspect values and rendered manifests from an installed release:
@@ -252,7 +269,7 @@ them over the chart defaults:
 ```sh
 helm upgrade pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.2 \
+  --version 0.0.3 \
   --namespace pipeline-atlas \
   -f deploy/helm/pipeline-atlas/profiles/openshift.yaml \
   -f pipeline-atlas-private-values.yaml
@@ -271,7 +288,7 @@ non-root, read-only deployment and has an opt-in OpenShift Route:
 ```sh
 helm upgrade --install pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.2 \
+  --version 0.0.3 \
   --namespace pipeline-atlas \
   --create-namespace
 ```
@@ -296,10 +313,10 @@ OCI chart directly:
 
 ```sh
 helm registry login registry-1.docker.io -u mohankrishna999
-helm show values oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.2
+helm show values oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.3
 helm upgrade --install pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.2 \
+  --version 0.0.3 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/istio.yaml
 ```
@@ -332,7 +349,7 @@ The chart is available from the registered OCI path as well:
 ```sh
 helm upgrade --install pipeline-atlas \
   oci://registry-1.docker.io/mohankrishna999/k8s-ai-sre \
-  --version 0.0.2 \
+  --version 0.0.3 \
   --namespace pipeline-atlas --create-namespace
 ```
 
