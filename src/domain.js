@@ -179,6 +179,7 @@ export function buildDashboard(pipelines, policy = {}) {
   return {
     pipelines: enriched,
     metrics: {
+      completed: completed.length,
       active: pipelines.filter((pipeline) => pipeline.status === "running").length,
       successRate: completed.length ? Math.round((successful.length / completed.length) * 100) : 0,
       failed: failed.length,

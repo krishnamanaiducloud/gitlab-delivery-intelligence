@@ -20,6 +20,9 @@ test("dashboard groups repeated failure signatures", () => {
   const dashboard = buildDashboard(demoPipelines);
   assert.equal(dashboard.failureClusters[0].signature, "browser-contract / checkout-total");
   assert.equal(dashboard.failureClusters[0].count, 2);
+  assert.equal(dashboard.metrics.completed, 5);
+  assert.equal(dashboard.metrics.riskAlerts, 2);
+  assert.equal(dashboard.metrics.medianDurationSec, 516);
   assert.equal(dashboard.metrics.deployments, 2);
 });
 

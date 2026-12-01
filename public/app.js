@@ -78,17 +78,23 @@ function currentRows() {
 }
 
 function renderMetrics(metrics) {
-  $("success-rate").textContent = `${metrics.successRate}%`;
-  $("active-count").textContent = metrics.active;
-  $("risk-count").textContent = metrics.riskAlerts;
-  $("median-cycle").textContent = formatDuration(metrics.medianDurationSec);
-  $("nav-alert-count").textContent = metrics.riskAlerts;
-  $("active-progress").style.width = `${Math.min(100, Math.max(18, metrics.active * 23))}%`;
-  $("risk-progress").style.width = `${Math.min(100, Math.max(10, metrics.riskAlerts * 22))}%`;
+  const completed = Number(metrics.completed ?? 0);
+  const successRate = Number.isFinite(Number(metrics.successRate)) && completed > 0 ? `${metrics.successRate}%` : "N/A";
+  const active = Number(metrics.active ?? 0);
+  const riskAlerts = Number(metrics.riskAlerts ?? 0);
+  const medianDuration = Number(metrics.medianDurationSec ?? 0);
+  $("success-rate").textContent = successRate;
+  $("active-count").textContent = String(active);
+  $("risk-count").textContent = String(riskAlerts);
+  $("median-cycle").textContent = medianDuration > 0 ? formatDuration(medianDuration) : "N/A";
+  $("nav-alert-count").textContent = String(riskAlerts);
+  $("active-progress").style.width = `${Math.min(100, Math.max(0, active * 23))}%`;
+  $("risk-progress").style.width = `${Math.min(100, riskAlerts * 22)}%`;
   const dora = metrics.dora ?? {};
   if ($("dora-deployments")) $("dora-deployments").textContent = dora.deploymentFrequency ?? 0;
   if ($("dora-failure-rate")) $("dora-failure-rate").textContent = `${dora.changeFailureRate ?? 0}%`;
   if ($("policy-blocked")) $("policy-blocked").textContent = metrics.policyBlocked ?? 0;
+  if ($("sync-summary")) $("sync-summary").textContent = `${completed + active} pipeline${completed + active === 1 ? "" : "s"} synchronized`;
 }
 
 function renderTimeline() {
@@ -162,6 +168,12 @@ function render() {
     const errors = state.workspace.providerErrors?.length ?? 0;
     health.innerHTML = `<span class="pulse"></span>${errors ? `Provider partial failure (${errors})` : state.workspace.providers?.length ? "Provider data synchronized" : "Demo data"}`;
     health.classList.toggle("warning", Boolean(errors));
+  }
+  const syncState = $("sync-state");
+  if (syncState) {
+    const errors = state.workspace.providerErrors?.length ?? 0;
+    syncState.innerHTML = `<span class="pulse"></span>${errors ? "Partial provider sync" : state.workspace.providers?.length ? "Live provider sync" : "Demo workspace"}`;
+    syncState.classList.toggle("warning", Boolean(errors));
   }
   $("start-pipeline").hidden = Boolean(!state.config?.capabilities?.canStartPipeline || state.config?.hideWriteActions || state.config?.readOnly);
   $("simulate-event").hidden = Boolean(state.config?.capabilities && !state.config.capabilities.canSimulate);

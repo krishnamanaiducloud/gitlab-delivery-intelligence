@@ -3,11 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101827" />
     <meta name="description" content="Pipeline Atlas unifies GitLab CI, GitHub Actions, Jenkins, and any CI/CD pipeline in one delivery intelligence view." />
     <meta name="base-path" content="__BASE_PATH__" />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <title>Pipeline Atlas</title>
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="modern.css" />
   </head>
   <body>
     <div class="shell">
@@ -32,7 +34,7 @@
 
       <main class="main" id="overview">
         <header class="topbar"><div><p class="eyebrow">DELIVERY WORKSPACE</p><h1>Pipeline delivery workspace</h1></div><div class="top-actions"><button class="icon-button" title="Notifications">♧</button><div class="avatar" aria-hidden="true">PA</div></div></header>
-        <section class="hero-row"><div><p class="eyebrow accent">GITLAB LENS</p><h2>Every delivery signal in one place.</h2><p class="hero-copy">GitLab CI, GitHub Actions, Jenkins, schedules, jobs, artifacts, and explainable risk without switching tabs.</p></div><button id="simulate-event" class="primary-button">+ Simulate event</button></section>
+        <section class="hero-row"><div><p class="eyebrow accent">DELIVERY INTELLIGENCE</p><h2>See what ships next. Know what can wait.</h2><p class="hero-copy">A focused command center for pipelines, delivery risk, schedules, jobs, artifacts, and the signals behind every release.</p><div class="hero-meta"><span id="sync-state" class="sync-pill"><span class="pulse"></span>Waiting for sync</span><span id="sync-summary" class="hero-meta-text">Loading pipeline records</span></div></div><button id="simulate-event" class="primary-button">+ Simulate event</button></section>
 
         <section class="metric-grid" aria-label="Delivery metrics">
           <article class="metric-card"><div class="metric-top"><span>Success rate</span><span class="metric-icon green">↗</span></div><strong id="success-rate">—</strong><span class="metric-note good">Completed pipelines</span><div class="sparkline green-lines"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
