@@ -312,15 +312,15 @@ command.
 ### Artifact Hub repository metadata
 
 The repository metadata is stored in
-`docs/metadata/artifacthub-repo.yml`. It contains the Artifact Hub repository ID
-shown for `k8s-ai-sre` in the control panel. For an OCI Helm repository,
+`docs/metadata/artifacthub-repo.yml`. It contains the separate Pipeline Atlas
+Artifact Hub repository ID. For an OCI Helm repository,
 `artifacthub-repo.yml` is published as a separate artifact with the special tag
 `artifacthub.io`; it is not added to the `.tgz` chart package.
 
 After authenticating to Docker Hub, publish it with ORAS:
 
 ```sh
-oras push registry-1.docker.io/mohankrishna999/k8s-ai-sre:artifacthub.io \
+oras push registry-1.docker.io/mohankrishna999/pipeline-atlas-helm:artifacthub.io \
   --config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
   docs/metadata/artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
 ```

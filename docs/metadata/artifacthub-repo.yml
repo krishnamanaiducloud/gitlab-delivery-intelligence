@@ -1,6 +1,6 @@
-# Artifact Hub repository metadata for the OCI repository configured in the
-# Artifact Hub control panel.
+# Artifact Hub repository metadata for the Pipeline Atlas OCI repository
+# configured in the Artifact Hub control panel.
 #
 # This ID enables the Verified Publisher check when this metadata is pushed to
 # the same OCI repository and Artifact Hub processes it again.
-repositoryID: a0d76175-de20-49fc-8f88-3d3ffd5f7b7d
+repositoryID: 39e987dd-c69c-47b1-a3fe-5b1da65f7bc6
