@@ -121,8 +121,8 @@ The repository provides two explicit image contracts:
 Published images:
 
 ```text
-docker.io/mohankrishna999/pipeline-atlas:0.0.7
-docker.io/mohankrishna999/pipeline-atlas:0.0.7-debug
+docker.io/mohankrishna999/pipeline-atlas:0.0.8
+docker.io/mohankrishna999/pipeline-atlas:0.0.8-debug
 ```
 
 Both variants were tested with Trivy (zero findings) and Grype with `--only-fixed`
@@ -137,7 +137,7 @@ manifests. Render the exact YAML for manual review or `kubectl`/`oc` application
 ```sh
 helm template pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.7 \
+  --version 0.0.8 \
   --namespace pipeline-atlas \
   -f deploy/helm/pipeline-atlas/profiles/kubernetes.yaml \
   > pipeline-atlas-rendered.yaml
@@ -193,7 +193,7 @@ Install a profile and the private values together:
 ```sh
 helm upgrade --install pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.7 \
+  --version 0.0.8 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/kubernetes.yaml \
   -f pipeline-atlas-private-values.yaml
@@ -253,14 +253,14 @@ View the defaults from the published OCI chart:
 ```sh
 helm show values \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.7
+  --version 0.0.8
 ```
 
 Download the chart, templates, and profile files locally:
 
 ```sh
 helm pull oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.7 --untar --untardir ./vendor
+  --version 0.0.8 --untar --untardir ./vendor
 ```
 
 Inspect values and rendered manifests from an installed release:
@@ -277,7 +277,7 @@ them over the chart defaults:
 ```sh
 helm upgrade pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.7 \
+  --version 0.0.8 \
   --namespace pipeline-atlas \
   -f deploy/helm/pipeline-atlas/profiles/openshift.yaml \
   -f pipeline-atlas-private-values.yaml
@@ -296,7 +296,7 @@ non-root, read-only deployment and has an opt-in OpenShift Route:
 ```sh
 helm upgrade --install pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.7 \
+  --version 0.0.8 \
   --namespace pipeline-atlas \
   --create-namespace
 ```
@@ -321,7 +321,7 @@ cp deploy/helm/pipeline-atlas/profiles/openshift-simple.yaml pipeline-atlas-valu
 
 helm upgrade --install pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.7 \
+  --version 0.0.8 \
   --namespace pipeline-atlas --create-namespace \
   -f pipeline-atlas-values.yaml
 ```
@@ -340,27 +340,27 @@ cluster profile. The namespace is supplied with `--namespace`.
 ```sh
 # Standard Kubernetes / Rancher / EKS / k3s
 helm upgrade --install pipeline-atlas \
-  oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.7 \
+  oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.8 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/kubernetes.yaml \
   -f pipeline-atlas-private-values.yaml
 
 # OpenShift native Route
 helm upgrade --install pipeline-atlas \
-  oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.7 \
+  oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.8 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/openshift-simple.yaml
 
 # kind: keep the default ClusterIP and use port-forward
 helm upgrade --install pipeline-atlas \
-  oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.7 \
+  oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.8 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/kind.yaml \
   -f pipeline-atlas-private-values.yaml
 
 # Istio path routing at /pipeline-atlas
 helm upgrade --install pipeline-atlas \
-  oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.7 \
+  oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.8 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/istio.yaml \
   -f pipeline-atlas-private-values.yaml
@@ -390,10 +390,10 @@ OCI chart directly:
 
 ```sh
 helm registry login registry-1.docker.io -u mohankrishna999
-helm show values oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.7
+helm show values oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.8
 helm upgrade --install pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.7 \
+  --version 0.0.8 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/istio.yaml
 ```
@@ -426,7 +426,7 @@ The chart is available from the registered OCI path as well:
 ```sh
 helm upgrade --install pipeline-atlas \
   oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.7 \
+  --version 0.0.8 \
   --namespace pipeline-atlas --create-namespace
 ```
 

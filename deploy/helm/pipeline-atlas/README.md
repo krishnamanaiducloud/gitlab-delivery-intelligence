@@ -1,0 +1,131 @@
+# Pipeline Atlas Helm chart
+
+Pipeline Atlas is a provider-neutral CI/CD dashboard for GitLab CI, GitHub
+Actions, Jenkins, and normalized events from other pipeline systems.
+
+Artifact Hub lists this OCI chart, while Docker Hub stores the chart package:
+
+```text
+Artifact Hub: https://artifacthub.io/packages/helm/pipeline-atlas-helm/pipeline-atlas-helm
+Chart:        oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm
+Version:      0.0.8
+Image:        docker.io/mohankrishna999/pipeline-atlas:0.0.8
+```
+
+## Install from Artifact Hub / OCI
+
+Authenticate to Docker Hub, then install the chart. Artifact Hub is a catalog;
+the OCI pull comes from Docker Hub.
+
+```bash
+helm registry login registry-1.docker.io -u mohankrishna999
+
+helm upgrade --install pipeline-atlas \
+  oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
+  --version 0.0.8 \
+  --namespace pipeline-atlas --create-namespace
+```
+
+The default install creates a non-root, read-only Deployment, Service,
+ServiceAccount, and probes. It does not create an external route or ingress.
+
+## OpenShift: namespace, host, and Secret only
+
+Pull the chart profile files, copy the simple values template, and edit only the
+Route host and provider Secret values:
+
+```bash
+helm pull oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
+  --version 0.0.8 --untar
+
+cp pipeline-atlas-helm/profiles/openshift-simple.yaml pipeline-atlas-values.yaml
+# Edit route.host and secret.stringData in pipeline-atlas-values.yaml.
+
+helm upgrade --install pipeline-atlas \
+  oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
+  --version 0.0.8 \
+  --namespace pipeline-atlas --create-namespace \
+  -f pipeline-atlas-values.yaml
+```
+
+The chart creates the OpenShift Route, Service, Deployment, ServiceAccount,
+provider Secret, and PodDisruptionBudget. It leaves UID allocation to the
+namespace `restricted-v2` SCC and does not create a custom SCC.
+
+Example Secret values:
+
+```yaml
+secret:
+  create: true
+  name: pipeline-atlas-providers
+  stringData:
+    GITLAB_BASE_URL: https://gitlab.example.com
+    GITLAB_API_TOKEN: replace-with-a-read-capable-token
+    GITLAB_GROUP_ID: "12345"
+```
+
+`GITLAB_GROUP_ID` is optional. If omitted, the chart discovers accessible
+top-level GitLab groups. Use `GITLAB_TOKEN` instead of `GITLAB_API_TOKEN` if
+preferred.
+
+## Kubernetes, Rancher, EKS, k3s, kind, and Istio
+
+Pull the chart to obtain the profile files:
+
+```bash
+helm pull oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
+  --version 0.0.8 --untar
+cp pipeline-atlas-helm/profiles/private-values.example.yaml \
+  pipeline-atlas-private-values.yaml
+# Edit the relevant host and secret.stringData values.
+```
+
+Use one profile with the same OCI command:
+
+```bash
+export CHART_REF=oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm
+
+# Standard Kubernetes
+helm upgrade --install pipeline-atlas "$CHART_REF" --version 0.0.8 \
+  -n pipeline-atlas --create-namespace \
+  -f pipeline-atlas-helm/profiles/kubernetes.yaml \
+  -f pipeline-atlas-private-values.yaml
+
+# Rancher, EKS, or k3s: replace the profile file accordingly.
+# kind: use profiles/kind.yaml and port-forward the ClusterIP Service.
+# Istio: use profiles/istio.yaml and set its hosts/gateway values.
+```
+
+Set `ingress.hosts[0].host` for an Ingress, `route.host` for OpenShift, and
+`istio.virtualService.hosts` plus `gateways` for Istio. Never commit the private
+values file because it contains provider credentials.
+
+## Provider configuration
+
+GitLab uses `GITLAB_BASE_URL` and `GITLAB_TOKEN` or the compatible
+`GITLAB_API_TOKEN`. GitHub Actions uses `DELIVERY_PROVIDERS=github`,
+`GITHUB_TOKEN`, and `GITHUB_OWNER` or `GITHUB_ORG`. Jenkins uses
+`JENKINS_BASE_URL`, `JENKINS_USER`, and `JENKINS_TOKEN`.
+
+Other systems can send normalized events to `/api/ingest/<provider>` using
+`DELIVERY_INGEST_SECRET` and an idempotency key.
+
+## Inspect values and verify
+
+```bash
+helm show values \
+  oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
+  --version 0.0.8
+
+helm template pipeline-atlas \
+  oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
+  --version 0.0.8 -n pipeline-atlas \
+  -f pipeline-atlas-private-values.yaml
+```
+
+The production and debug images are published as:
+
+```text
+docker.io/mohankrishna999/pipeline-atlas:0.0.8
+docker.io/mohankrishna999/pipeline-atlas:0.0.8-debug
+```
