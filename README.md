@@ -327,6 +327,15 @@ oras push registry-1.docker.io/mohankrishna999/k8s-ai-sre:artifacthub.io \
 
 Artifact Hub will read the metadata on its next repository processing cycle.
 
+The chart is available from the registered OCI path as well:
+
+```sh
+helm upgrade --install pipeline-atlas \
+  oci://registry-1.docker.io/mohankrishna999/k8s-ai-sre \
+  --version 0.0.2 \
+  --namespace pipeline-atlas --create-namespace
+```
+
 ### Non-root and OpenShift random UID
 
 The production and debug images run without root privileges. The chart sets
