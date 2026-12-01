@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="Pipeline Atlas unifies GitLab CI, GitHub Actions, Jenkins, and any CI/CD pipeline in one delivery intelligence view." />
     <meta name="base-path" content="__BASE_PATH__" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <title>Pipeline Atlas</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
@@ -26,7 +27,7 @@
           <a class="nav-link" href="#favorites" data-view="favorites"><span>★</span>Favorites</a>
           <a class="nav-link" href="#failures" data-view="overview"><span>!</span>Risk clusters <em id="nav-alert-count">0</em></a>
         </nav>
-        <div class="sidebar-footer"><div class="signal"><span class="pulse"></span>Ingestion healthy</div><div class="version">v0.0.1 · Pipeline Atlas</div></div>
+        <div class="sidebar-footer"><div class="signal"><span class="pulse"></span>Ingestion healthy</div><div class="version">v0.0.2 · Pipeline Atlas</div></div>
       </aside>
 
       <main class="main" id="overview">
@@ -68,7 +69,7 @@
     </div>
     <script>
       document.querySelector('.brand span:last-child').innerHTML = 'pipeline<br /><strong>atlas</strong>';
-      document.querySelector('.version').textContent = 'v0.0.1 · Pipeline Atlas';
+      document.querySelector('.version').textContent = 'v0.0.2 · Pipeline Atlas';
       document.querySelector('.eyebrow.accent').textContent = 'PIPELINE ATLAS';
       document.querySelector('.hero-copy').textContent = 'GitLab CI, GitHub Actions, Jenkins, and every CI/CD provider with schedules, jobs, artifacts, and explainable risk without switching tabs.';
       document.querySelector('.footer span').textContent = 'Pipeline Atlas · one view for every delivery system';

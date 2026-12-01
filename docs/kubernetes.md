@@ -2,7 +2,7 @@
 
 The Helm chart in `deploy/helm/pipeline-atlas` targets Kubernetes 1.25+, kind,
 EKS, Rancher, k3s, OpenShift, and Istio-enabled clusters. The chart version is
-`0.0.1`; the same image and restricted security contract are used across the
+`0.0.2`; the same image and restricted security contract are used across the
 profiles.
 
 ## Install a profile
@@ -10,12 +10,12 @@ profiles.
 ```sh
 helm upgrade --install pipeline-atlas deploy/helm/pipeline-atlas \
   --namespace pipeline-atlas --create-namespace \
-  -f deploy/helm/pipeline-atlas/profiles/kubernetes-values.yaml
+  -f deploy/helm/pipeline-atlas/profiles/kubernetes.yaml
 ```
 
-Use `openshift-values.yaml`, `rancher-values.yaml`, `eks-values.yaml`,
-`kind-values.yaml`, or `k3s-values.yaml` for those platforms. The
-`istio-values.yaml` profile creates an Istio VirtualService at `/pipeline-atlas`
+Use `profiles/openshift.yaml`, `profiles/rancher.yaml`, `profiles/eks.yaml`,
+`profiles/kind.yaml`, or `profiles/k3s.yaml` for those platforms. The
+`profiles/istio.yaml` profile creates an Istio VirtualService at `/pipeline-atlas`
 and sets the same application base path so browser assets and API requests
 follow the prefix.
 
@@ -24,7 +24,7 @@ follow the prefix.
 ```sh
 helm upgrade --install pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.1 \
+  --version 0.0.2 \
   --namespace pipeline-atlas --create-namespace
 ```
 

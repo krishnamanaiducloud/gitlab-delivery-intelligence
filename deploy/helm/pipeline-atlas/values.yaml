@@ -2,9 +2,9 @@ replicaCount: 2
 
 image:
   repository: docker.io/mohankrishna999/pipeline-atlas
-  tag: "0.0.1"
-  # Production release digest for pipeline-atlas:0.0.1.
-  digest: "sha256:8d3d3bca4eb3ad316805b558f34ebdf7a6b81be8245f08cd7076025f1d2781e1"
+  tag: "0.0.2"
+  # Production release digest for pipeline-atlas:0.0.2.
+  digest: "sha256:acd3fff28d9089bd029359bc4e4dd060e126dc7be9550ebc4932f508a94a4e33"
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []

@@ -11,7 +11,7 @@ const publicRoot = path.join(root, "public");
 const port = Number(process.env.PORT ?? 8080);
 const basePath = String(process.env.BASE_PATH ?? "").trim().replace(/^\/+|\/+$/g, "");
 const routeBasePath = basePath ? `/${basePath}` : "";
-const version = "0.0.1";
+const version = "0.0.2";
 const providers = createConfiguredProviders();
 const providerMap = new Map(providers.map((provider) => [provider.provider, provider]));
 const remoteEnabled = providers.length > 0;

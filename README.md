@@ -118,8 +118,8 @@ The repository provides two explicit image contracts:
 Published images:
 
 ```text
-docker.io/mohankrishna999/pipeline-atlas:0.0.1
-docker.io/mohankrishna999/pipeline-atlas:0.0.1-debug
+docker.io/mohankrishna999/pipeline-atlas:0.0.2
+docker.io/mohankrishna999/pipeline-atlas:0.0.2-debug
 ```
 
 Both variants were tested with Trivy (zero findings) and Grype with `--only-fixed`
@@ -134,9 +134,9 @@ manifests. Render the exact YAML for manual review or `kubectl`/`oc` application
 ```sh
 helm template pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.1 \
+  --version 0.0.2 \
   --namespace pipeline-atlas \
-  -f deploy/helm/pipeline-atlas/profiles/kubernetes-values.yaml \
+  -f deploy/helm/pipeline-atlas/profiles/kubernetes.yaml \
   > pipeline-atlas-rendered.yaml
 
 kubectl apply -f pipeline-atlas-rendered.yaml
@@ -173,9 +173,9 @@ Install a profile and the private values together:
 ```sh
 helm upgrade --install pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.1 \
+  --version 0.0.2 \
   --namespace pipeline-atlas --create-namespace \
-  -f deploy/helm/pipeline-atlas/profiles/kubernetes-values.yaml \
+  -f deploy/helm/pipeline-atlas/profiles/kubernetes.yaml \
   -f pipeline-atlas-private-values.yaml
 ```
 
@@ -228,14 +228,14 @@ View the defaults from the published OCI chart:
 ```sh
 helm show values \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.1
+  --version 0.0.2
 ```
 
 Download the chart, templates, and profile files locally:
 
 ```sh
 helm pull oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.1 --untar --untardir ./vendor
+  --version 0.0.2 --untar --untardir ./vendor
 ```
 
 Inspect values and rendered manifests from an installed release:
@@ -252,14 +252,14 @@ them over the chart defaults:
 ```sh
 helm upgrade pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.1 \
+  --version 0.0.2 \
   --namespace pipeline-atlas \
-  -f deploy/helm/pipeline-atlas/profiles/openshift-values.yaml \
+  -f deploy/helm/pipeline-atlas/profiles/openshift.yaml \
   -f pipeline-atlas-private-values.yaml
 ```
 
 The available cluster overlays are in
-`deploy/helm/pipeline-atlas/profiles/`: Kubernetes, OpenShift, Rancher, EKS,
+`deploy/helm/pipeline-atlas/profiles/`: `kubernetes`, `openshift`, `rancher`, `eks`,
 kind, k3s, and Istio. The Istio overlay sets `BASE_PATH=/pipeline-atlas` and
 creates the matching path-based VirtualService.
 
@@ -271,7 +271,7 @@ non-root, read-only deployment and has an opt-in OpenShift Route:
 ```sh
 helm upgrade --install pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.1 \
+  --version 0.0.2 \
   --namespace pipeline-atlas \
   --create-namespace
 ```
@@ -287,6 +287,56 @@ path.
 Artifact Hub catalogs Helm repositories and OCI charts; it is not the chart storage
 registry. The chart is published to the Docker Hub OCI endpoint above and can be
 added to Artifact Hub as an OCI Helm repository.
+
+### Helm add versus OCI install
+
+This chart is stored as an OCI artifact, so the normal `helm repo add` command is
+not used for Docker Hub. Authenticate to Docker Hub's registry and install the
+OCI chart directly:
+
+```sh
+helm registry login registry-1.docker.io -u mohankrishna999
+helm show values oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.2
+helm upgrade --install pipeline-atlas \
+  oci://docker.io/mohankrishna999/pipeline-atlas-helm \
+  --version 0.0.2 \
+  --namespace pipeline-atlas --create-namespace \
+  -f deploy/helm/pipeline-atlas/profiles/istio.yaml
+```
+
+`helm repo add` is appropriate only after publishing the chart to a conventional
+HTTP chart repository that contains an `index.yaml`. Artifact Hub catalogs the
+OCI chart but does not replace the OCI registry and does not change the install
+command.
+
+### Non-root and OpenShift random UID
+
+The production and debug images run without root privileges. The chart sets
+`runAsNonRoot: true`, `seccompProfile.type: RuntimeDefault`,
+`allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, and drops all
+Linux capabilities. It intentionally does not set `runAsUser`, `runAsGroup`, or
+`fsGroup`; OpenShift's `restricted-v2` SCC can inject its namespace-specific
+random UID. The application image is read-only and does not require a writable
+volume, so no UID fix-up initContainer is needed.
+
+The chart does not create a custom SCC. Normally the namespace's existing
+`restricted-v2` SCC is sufficient. If a cluster administrator requires an
+explicit binding, grant the rendered ServiceAccount only the restricted SCC:
+
+```sh
+oc adm policy add-scc-to-user restricted-v2 \
+  -z pipeline-atlas-pipeline-atlas -n pipeline-atlas
+```
+
+Use `oc -n pipeline-atlas get serviceaccount` when a different Helm release name
+is used. The probes are HTTP probes, so they work with the shell-less production
+image.
+
+### Favicon
+
+The application includes a lightweight vector favicon at `public/favicon.svg` and
+links it with a relative URL. It works at the root route and behind the Istio
+`/pipeline-atlas` base path; a binary `.img` file is not required.
 
 ## Enterprise deployment boundary
 

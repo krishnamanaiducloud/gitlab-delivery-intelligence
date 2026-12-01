@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title>Pipeline Atlas</title>
+  <rect width="64" height="64" rx="16" fill="#101827"/>
+  <path d="M18 45V19h14.5c8.1 0 13.5 4.3 13.5 11.1 0 6.9-5.4 11.2-13.5 11.2H25V45h-7Zm7-9.8h7.1c4.2 0 6.7-1.7 6.7-4.1 0-2.5-2.5-4.1-6.7-4.1H25v8.2Z" fill="#f5f7fb"/>
+  <circle cx="48" cy="18" r="5" fill="#63e6be"/>
+  <circle cx="48" cy="18" r="9" fill="none" stroke="#63e6be" stroke-opacity=".35" stroke-width="2"/>
+</svg>
