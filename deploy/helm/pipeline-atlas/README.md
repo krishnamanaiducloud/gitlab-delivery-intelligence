@@ -8,8 +8,8 @@ Artifact Hub lists this OCI chart, while Docker Hub stores the chart package:
 ```text
 Artifact Hub: https://artifacthub.io/packages/helm/pipeline-atlas-helm/pipeline-atlas-helm
 Chart:        oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm
-Version:      0.0.8
-Image:        docker.io/mohankrishna999/pipeline-atlas:0.0.8
+Version:      0.0.9
+Image:        docker.io/mohankrishna999/pipeline-atlas:0.0.9
 ```
 
 ## Install from Artifact Hub / OCI
@@ -22,12 +22,18 @@ helm registry login registry-1.docker.io -u mohankrishna999
 
 helm upgrade --install pipeline-atlas \
   oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.8 \
+  --version 0.0.9 \
   --namespace pipeline-atlas --create-namespace
 ```
 
 The default install creates a non-root, read-only Deployment, Service,
 ServiceAccount, and probes. It does not create an external route or ingress.
+
+The UI uses compact resource APIs (`/api/summary`, `/api/latest-pipelines`,
+`/api/pipelines`, `/api/projects`, `/api/groups`, `/api/schedules`,
+`/api/branches`, `/api/jobs`, and `/api/artifacts`) and does not poll the legacy
+bulk `/api/workspace` endpoint. Provider synchronization events and sanitized
+partial failures are written to container stdout for `oc logs`/`kubectl logs`.
 
 ## OpenShift: namespace, host, and Secret only
 
@@ -36,14 +42,14 @@ Route host and provider Secret values:
 
 ```bash
 helm pull oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.8 --untar
+  --version 0.0.9 --untar
 
 cp pipeline-atlas-helm/profiles/openshift-simple.yaml pipeline-atlas-values.yaml
 # Edit route.host and secret.stringData in pipeline-atlas-values.yaml.
 
 helm upgrade --install pipeline-atlas \
   oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.8 \
+  --version 0.0.9 \
   --namespace pipeline-atlas --create-namespace \
   -f pipeline-atlas-values.yaml
 ```
@@ -74,7 +80,7 @@ Pull the chart to obtain the profile files:
 
 ```bash
 helm pull oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.8 --untar
+  --version 0.0.9 --untar
 cp pipeline-atlas-helm/profiles/private-values.example.yaml \
   pipeline-atlas-private-values.yaml
 # Edit the relevant host and secret.stringData values.
@@ -86,7 +92,7 @@ Use one profile with the same OCI command:
 export CHART_REF=oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm
 
 # Standard Kubernetes
-helm upgrade --install pipeline-atlas "$CHART_REF" --version 0.0.8 \
+helm upgrade --install pipeline-atlas "$CHART_REF" --version 0.0.9 \
   -n pipeline-atlas --create-namespace \
   -f pipeline-atlas-helm/profiles/kubernetes.yaml \
   -f pipeline-atlas-private-values.yaml
@@ -115,17 +121,17 @@ Other systems can send normalized events to `/api/ingest/<provider>` using
 ```bash
 helm show values \
   oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.8
+  --version 0.0.9
 
 helm template pipeline-atlas \
   oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.8 -n pipeline-atlas \
+  --version 0.0.9 -n pipeline-atlas \
   -f pipeline-atlas-private-values.yaml
 ```
 
 The production and debug images are published as:
 
 ```text
-docker.io/mohankrishna999/pipeline-atlas:0.0.8
-docker.io/mohankrishna999/pipeline-atlas:0.0.8-debug
+docker.io/mohankrishna999/pipeline-atlas:0.0.9
+docker.io/mohankrishna999/pipeline-atlas:0.0.9-debug
 ```

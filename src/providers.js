@@ -416,6 +416,7 @@ export function mergeWorkspaces(workspaces, providers, additionalProviders = [])
     branches: all.flatMap((workspace) => workspace.branches ?? []),
     jobs: all.flatMap((workspace) => workspace.jobs ?? []),
     artifacts: all.flatMap((workspace) => workspace.artifacts ?? []),
+    providerErrors: all.flatMap((workspace) => workspace.providerErrors ?? []),
     providers: [...new Set([...providers.map((provider) => provider.provider), ...additionalProviders])]
   };
 }

@@ -22,6 +22,7 @@ const hideWriteActions = String(process.env.UI_HIDE_WRITE_ACTIONS ?? "false") ==
 const promotionPolicy = (() => { try { return JSON.parse(process.env.DELIVERY_POLICY_JSON ?? "{}"); } catch { return {}; } })();
 const ownershipMap = (() => { try { return JSON.parse(process.env.DELIVERY_OWNERSHIP_JSON ?? "{}"); } catch { return {}; } })();
 let workspaceCache = null;
+let workspaceRefresh = null;
 let pipelines = [...demoPipelines];
 let sequence = 1900;
 let ingestedWorkspaces = [];
@@ -39,6 +40,12 @@ function writeText(response, status, text) {
   response.end(text);
 }
 
+function log(level, event, fields = {}) {
+  const entry = { timestamp: new Date().toISOString(), level, event, ...fields };
+  const write = level === "error" ? console.error : level === "warn" ? console.warn : console.info;
+  write(JSON.stringify(entry));
+}
+
 function readBody(request) {
   return new Promise((resolve, reject) => {
     let body = "";
@@ -54,6 +61,13 @@ function readBody(request) {
   });
 }
 
+function pageOf(items, url, defaultLimit = 100) {
+  const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") ?? defaultLimit) || defaultLimit));
+  const page = Math.max(1, Number(url.searchParams.get("page") ?? 1) || 1);
+  const start = (page - 1) * limit;
+  return { items: items.slice(start, start + limit), total: items.length, page, limit, hasNext: start + limit < items.length };
+}
+
 function applyGovernance(workspace) {
   workspace.dashboard = buildDashboard(workspace.dashboard.pipelines, promotionPolicy);
   const ownerFor = (item) => ownershipMap[item.project] ?? ownershipMap[item.path] ?? ownershipMap[item.name] ?? item.owner;
@@ -65,13 +79,23 @@ function applyGovernance(workspace) {
 async function getWorkspace() {
   if (remoteEnabled || ingestedWorkspaces.length) {
     if (workspaceCache && workspaceCache.expiresAt > Date.now()) return workspaceCache.value;
-    const results = await Promise.allSettled(providers.map((provider) => provider.loadWorkspace()));
-    const workspaces = results.filter((result) => result.status === "fulfilled").map((result) => result.value);
-    if (!workspaces.length && !ingestedWorkspaces.length) throw new Error(results.map((result) => result.reason?.message ?? "provider failed").join("; "));
-    const value = applyGovernance(mergeWorkspaces([...workspaces, ...ingestedWorkspaces], providers, ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)));
-    value.providerErrors = results.map((result, index) => result.status === "rejected" ? { provider: providers[index].provider, error: result.reason?.message ?? "provider failed" } : null).filter(Boolean);
-    workspaceCache = { value, expiresAt: Date.now() + Math.max(5, cacheTtlSeconds) * 1000 };
-    return value;
+    if (!workspaceRefresh) {
+      workspaceRefresh = (async () => {
+        log("info", "workspace_refresh_start", { providers: providers.map((provider) => provider.provider), cacheTtlSeconds });
+        const results = await Promise.allSettled(providers.map((provider) => provider.loadWorkspace()));
+        const workspaces = results.filter((result) => result.status === "fulfilled").map((result) => result.value);
+        if (!workspaces.length && !ingestedWorkspaces.length) throw new Error(results.map((result) => result.reason?.message ?? "provider failed").join("; "));
+        const value = applyGovernance(mergeWorkspaces([...workspaces, ...ingestedWorkspaces], providers, ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)));
+        value.providerErrors = [
+          ...value.providerErrors,
+          ...results.map((result, index) => result.status === "rejected" ? { provider: providers[index].provider, classification: result.reason?.classification ?? "provider_error", status: result.reason?.status ?? null, error: result.reason?.message ?? "provider failed" } : null).filter(Boolean)
+        ];
+        workspaceCache = { value, expiresAt: Date.now() + Math.max(5, cacheTtlSeconds) * 1000 };
+        log("info", "workspace_refresh_complete", { pipelines: value.dashboard.pipelines.length, projects: value.projects.length, providerErrors: value.providerErrors.length });
+        return value;
+      })().finally(() => { workspaceRefresh = null; });
+    }
+    return workspaceRefresh;
   }
   return applyGovernance(buildDemoWorkspace(pipelines));
 }
@@ -93,7 +117,7 @@ async function serveStatic(response, pathname) {
 async function handleApi(request, response, url) {
   if (request.method === "GET" && (url.pathname === "/api/health" || url.pathname === "/health")) return writeJson(response, 200, { status: "ok", service: "pipeline-atlas", version, mode: remoteEnabled || ingestedWorkspaces.length ? "providers" : "demo", providers: [...new Set([...providers.map((provider) => provider.provider), ...ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)])] });
   if (request.method === "GET" && url.pathname === "/api/config") {
-    return writeJson(response, 200, { version, mode: remoteEnabled || ingestedWorkspaces.length ? "providers" : "demo", basePath: routeBasePath || "/", providers: [...new Set([...providers.map((provider) => provider.provider), ...ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)])], cacheTtlSeconds, pipelineHistoryDays: Number(process.env.PIPELINE_HISTORY_DAYS ?? process.env.GITLAB_PIPELINE_HISTORY_DAYS ?? 5), readOnly: apiReadOnly, hideWriteActions, policy: { maxRisk: Number(promotionPolicy.maxRisk ?? 70), blockCritical: promotionPolicy.blockCritical !== false, maxFailedTests: Number(promotionPolicy.maxFailedTests ?? 0) }, features: ["groups", "latest-pipelines", "pipelines", "schedules", "projects", "branches", "jobs", "artifacts", "sorting", "filtering", "topic-filters", "failed-job-filters", "csv-export", "favorites", "pinned-pipelines", "pipeline-actions", "schedule-actions", "start-pipeline", "artifact-downloads", "prometheus-metrics", "dora-metrics", "deployment-timeline", "security-evidence", "policy-gates", "multi-provider-aggregation", "universal-canonical-ingestion"] });
+    return writeJson(response, 200, { version, mode: remoteEnabled || ingestedWorkspaces.length ? "providers" : "demo", basePath: routeBasePath || "/", providers: [...new Set([...providers.map((provider) => provider.provider), ...ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)])], cacheTtlSeconds, pipelineHistoryDays: Number(process.env.PIPELINE_HISTORY_DAYS ?? process.env.GITLAB_PIPELINE_HISTORY_DAYS ?? 5), readOnly: apiReadOnly, hideWriteActions: hideWriteActions || apiReadOnly, capabilities: { canSimulate: !remoteEnabled, canStartPipeline: !apiReadOnly, canMutatePipelines: !apiReadOnly, canMutateSchedules: !apiReadOnly }, policy: { maxRisk: Number(promotionPolicy.maxRisk ?? 70), blockCritical: promotionPolicy.blockCritical !== false, maxFailedTests: Number(promotionPolicy.maxFailedTests ?? 0) }, features: ["groups", "latest-pipelines", "pipelines", "schedules", "projects", "branches", "jobs", "artifacts", "sorting", "filtering", "topic-filters", "failed-job-filters", "csv-export", "favorites", "pinned-pipelines", "pipeline-actions", "schedule-actions", "start-pipeline", "artifact-downloads", "prometheus-metrics", "dora-metrics", "deployment-timeline", "security-evidence", "policy-gates", "multi-provider-aggregation", "universal-canonical-ingestion"] });
   }
   if (request.method === "GET" && url.pathname === "/metrics/prometheus") {
     const workspace = await getWorkspace();
@@ -146,14 +170,20 @@ async function handleApi(request, response, url) {
       return writeJson(response, 502, { error: error.message });
     }
   }
-  if (request.method === "GET" && ["/api/workspace", "/api/dashboard", "/api/groups", "/api/latest-pipelines", "/api/projects", "/api/schedules", "/api/branches", "/api/jobs", "/api/artifacts"].includes(url.pathname)) {
+  if (request.method === "GET" && ["/api/workspace", "/api/dashboard", "/api/summary", "/api/providers/status", "/api/failure-clusters", "/api/groups", "/api/latest-pipelines", "/api/pipelines", "/api/projects", "/api/schedules", "/api/branches", "/api/jobs", "/api/artifacts"].includes(url.pathname)) {
     try {
       const workspace = await getWorkspace();
       if (url.pathname === "/api/workspace") return writeJson(response, 200, workspace);
       if (url.pathname === "/api/dashboard") return writeJson(response, 200, workspace.dashboard);
-      return writeJson(response, 200, workspace[url.pathname.slice("/api/".length)]);
+      if (url.pathname === "/api/summary") return writeJson(response, 200, { metrics: workspace.dashboard.metrics, deploymentTimeline: workspace.dashboard.deploymentTimeline, failureClusters: workspace.dashboard.failureClusters, generatedAt: workspace.dashboard.generatedAt, providerErrors: workspace.providerErrors ?? [] });
+      if (url.pathname === "/api/providers/status") return writeJson(response, 200, { providers: workspace.providers ?? [], providerErrors: workspace.providerErrors ?? [], projects: workspace.projects.length, pipelines: workspace.dashboard.pipelines.length, generatedAt: workspace.dashboard.generatedAt });
+      if (url.pathname === "/api/failure-clusters") return writeJson(response, 200, workspace.dashboard.failureClusters);
+      const key = url.pathname.slice("/api/".length);
+      const values = key === "pipelines" ? workspace.dashboard.pipelines : workspace[key];
+      return writeJson(response, 200, url.searchParams.has("page") || url.searchParams.has("limit") ? pageOf(values ?? [], url) : (values ?? []));
     } catch (error) {
-      return writeJson(response, 502, { error: "Unable to read GitLab workspace", detail: error.message });
+      log("error", "workspace_request_failed", { path: url.pathname, classification: error.classification ?? "workspace_error", status: error.status ?? null, message: error.message });
+      return writeJson(response, 502, { error: "Unable to read provider workspace", detail: error.message, classification: error.classification ?? "workspace_error", status: error.status ?? null });
     }
   }
   if (request.method === "POST" && url.pathname === "/api/simulate") {
@@ -226,5 +256,5 @@ const server = http.createServer(async (request, response) => {
   }
 });
 
-server.listen(port, "0.0.0.0", () => console.log(`Pipeline Atlas listening on http://0.0.0.0:${port}`));
+server.listen(port, "0.0.0.0", () => log("info", "server_started", { port, version, mode: remoteEnabled ? "providers" : "demo", providers: providers.map((provider) => provider.provider), basePath: routeBasePath || "/" }));
 process.on("SIGTERM", () => server.close(() => process.exit(0)));

@@ -36,6 +36,11 @@ function timeAgo(value) {
 function statusBadge(status) { return `<span class="status ${escapeHtml(status)}">${escapeHtml(status)}</span>`; }
 function riskBadge(risk) { return `<span class="risk ${escapeHtml(risk?.level ?? "low")}">${escapeHtml(risk?.score ?? 0)} · ${escapeHtml(risk?.level ?? "low")}</span>`; }
 
+function collectionForView(workspace, key) {
+  if (key === "pipelines") return workspace?.dashboard?.pipelines ?? [];
+  return Array.isArray(workspace?.[key]) ? workspace[key] : [];
+}
+
 const viewDefinitions = {
   latest: { label: "Latest pipelines", key: "latestPipelines", columns: ["provider", "project", "group", "branch", "source", "status", "risk", "startedAt"] },
   pipelines: { label: "Pipelines", key: "pipelines", columns: ["provider", "project", "group", "branch", "source", "status", "risk", "durationSec", "startedAt"] },
@@ -52,7 +57,7 @@ const columnLabels = { provider: "Provider", project: "Project", group: "Group",
 function currentRows() {
   if (!state.workspace) return [];
   const definition = viewDefinitions[state.view];
-  const rows = definition ? state.workspace[definition.key] : state.workspace.dashboard.pipelines;
+  const rows = definition ? collectionForView(state.workspace, definition.key) : collectionForView(state.workspace, "pipelines");
   const query = state.search.trim().toLowerCase();
   return [...rows].filter((row) => {
     const text = Object.values(row).join(" ").toLowerCase();
@@ -110,16 +115,17 @@ function renderCell(row, key) {
 function renderTable() {
   const definition = viewDefinitions[state.view] ?? viewDefinitions.pipelines;
   const rows = currentRows();
+  const allRows = collectionForView(state.workspace, definition.key);
   $("table-title").textContent = definition.label;
-  $("table-subtitle").textContent = `${rows.length} visible of ${state.workspace[definition.key].length} total`;
+  $("table-subtitle").textContent = `${rows.length} visible of ${allRows.length} total`;
   $("table-head").innerHTML = definition.columns.map((key) => `<th><button class="sort-button" data-sort="${key}">${columnLabels[key]} ${state.sortKey === key ? (state.sortDirection === "asc" ? "↑" : "↓") : "↕"}</button></th>`).join("") + "<th>Actions</th>";
   $("table-rows").innerHTML = rows.length ? rows.map((row) => {
     const writeVisible = !state.config?.hideWriteActions;
     const action = state.view === "projects" || state.view === "favorites" ? `<button class="row-action" data-action="favorite">${state.favorites.has(String(row.id)) ? "Unfavorite" : "Favorite"}</button>` : state.view === "pipelines" || state.view === "latest" ? `${writeVisible ? `<button class="row-action" data-action="retry">Retry</button><button class="row-action muted" data-action="cancel">Cancel</button>` : ""}<button class="row-action muted" data-action="pin">${state.pinned.has(String(row.pipelineId ?? row.id)) ? "Unpin" : "Pin"}</button>` : state.view === "schedules" ? (writeVisible ? `<button class="row-action" data-action="play">Run now</button>` : "") : "";
     return `<tr data-row-id="${escapeHtml(row.id)}">${definition.columns.map((key) => `<td>${renderCell(row, key)}</td>`).join("")}<td class="actions">${action}</td></tr>`;
   }).join("") : `<tr><td colspan="${definition.columns.length + 1}">No ${definition.label.toLowerCase()} match this view.</td></tr>`;
-  $("table-count").textContent = `Showing ${rows.length} of ${state.workspace[definition.key].length}`;
-  $("status-filter").innerHTML = `<option value="all">All statuses</option>${[...new Set(state.workspace[definition.key].flatMap((row) => [row.status, row.pipelineStatus].filter(Boolean)))].map((status) => `<option value="${escapeHtml(status)}">${escapeHtml(status)}</option>`).join("")}`;
+  $("table-count").textContent = `Showing ${rows.length} of ${allRows.length}`;
+  $("status-filter").innerHTML = `<option value="all">All statuses</option>${[...new Set(allRows.flatMap((row) => [row.status, row.pipelineStatus].filter(Boolean)))].map((status) => `<option value="${escapeHtml(status)}">${escapeHtml(status)}</option>`).join("")}`;
   $("status-filter").value = state.status;
   const statusCounts = [...new Set(rows.map((row) => row.status ?? row.pipelineStatus).filter(Boolean))].map((status) => [status, rows.filter((row) => (row.status ?? row.pipelineStatus) === status).length]);
   $("status-tabs").innerHTML = `<button class="status-tab ${state.status === "all" ? "active" : ""}" data-status-tab="all">All <b>${rows.length}</b></button>${statusCounts.map(([status, count]) => `<button class="status-tab ${state.status === status ? "active" : ""}" data-status-tab="${escapeHtml(status)}">${escapeHtml(status)} <b>${count}</b></button>`).join("")}`;
@@ -151,14 +157,64 @@ function render() {
   renderTimeline();
   document.querySelectorAll("[data-view]").forEach((item) => item.classList.toggle("active", item.dataset.view === state.view));
   $("notice").textContent = state.notice;
-  $("start-pipeline").hidden = Boolean(state.config?.hideWriteActions || state.config?.readOnly);
+  const health = $("provider-health");
+  if (health) {
+    const errors = state.workspace.providerErrors?.length ?? 0;
+    health.innerHTML = `<span class="pulse"></span>${errors ? `Provider partial failure (${errors})` : state.workspace.providers?.length ? "Provider data synchronized" : "Demo data"}`;
+    health.classList.toggle("warning", Boolean(errors));
+  }
+  $("start-pipeline").hidden = Boolean(!state.config?.capabilities?.canStartPipeline || state.config?.hideWriteActions || state.config?.readOnly);
+  $("simulate-event").hidden = Boolean(state.config?.capabilities && !state.config.capabilities.canSimulate);
 }
 
 async function loadWorkspace() {
-  const [response, configResponse] = await Promise.all([fetch(apiUrl("/api/workspace")), fetch(apiUrl("/api/config"))]);
-  if (!response.ok) throw new Error((await response.json()).error ?? "Unable to load workspace");
-  state.workspace = await response.json();
-  state.config = configResponse.ok ? await configResponse.json() : {};
+  const resourceNames = ["summary", "providers/status", "groups", "latest-pipelines", "pipelines", "projects", "schedules", "branches", "jobs", "artifacts"];
+  const responses = await Promise.all([fetch(apiUrl("/api/config")), ...resourceNames.map((name) => fetch(apiUrl(`/api/${name}?page=1&limit=100`))) ]);
+  const configResponse = responses[0];
+  const resourceResponses = responses.slice(1);
+  for (const response of [configResponse, ...resourceResponses]) {
+    if (response.ok) continue;
+    let payload = {};
+    try { payload = await response.json(); } catch { /* keep the useful fallback */ }
+    throw new Error(payload.error ?? "Unable to load provider data");
+  }
+  const config = await configResponse.json();
+  const resourceValues = await Promise.all(resourceResponses.map((response) => response.json()));
+  const [summary, providerStatus, groups, latestPipelines, pipelinesPage, projects, schedules, branches, jobs, artifacts] = resourceValues;
+  const pageItems = (payload) => Array.isArray(payload) ? payload : payload.items ?? [];
+  const providerErrors = [...(summary.providerErrors ?? []), ...(providerStatus.providerErrors ?? [])];
+  const uniqueProviderErrors = [...new Map(providerErrors.map((error) => [`${error.provider}:${error.projectId ?? ""}:${error.endpoint ?? ""}:${error.message ?? ""}`, error])).values()];
+  const workspace = {
+    dashboard: {
+      metrics: summary.metrics,
+      deploymentTimeline: summary.deploymentTimeline ?? [],
+      failureClusters: summary.failureClusters ?? [],
+      generatedAt: summary.generatedAt,
+      pipelines: pageItems(pipelinesPage)
+    },
+    groups: pageItems(groups),
+    latestPipelines: pageItems(latestPipelines),
+    projects: pageItems(projects),
+    schedules: pageItems(schedules),
+    branches: pageItems(branches),
+    jobs: pageItems(jobs),
+    artifacts: pageItems(artifacts),
+    providers: providerStatus.providers ?? config.providers ?? [],
+    providerErrors: uniqueProviderErrors
+  };
+  state.workspace = {
+    ...workspace,
+    dashboard: { ...workspace.dashboard, pipelines: workspace.dashboard?.pipelines ?? workspace.pipelines ?? [] },
+    latestPipelines: Array.isArray(workspace.latestPipelines) ? workspace.latestPipelines : [],
+    projects: Array.isArray(workspace.projects) ? workspace.projects : [],
+    schedules: Array.isArray(workspace.schedules) ? workspace.schedules : [],
+    branches: Array.isArray(workspace.branches) ? workspace.branches : [],
+    jobs: Array.isArray(workspace.jobs) ? workspace.jobs : [],
+    artifacts: Array.isArray(workspace.artifacts) ? workspace.artifacts : [],
+    groups: Array.isArray(workspace.groups) ? workspace.groups : []
+  };
+  state.config = config;
+  if (state.workspace.providerErrors.length) state.notice = `${state.workspace.providerErrors.length} provider request${state.workspace.providerErrors.length === 1 ? "" : "s"} failed; showing available data.`;
   const version = state.config.version ?? state.workspace.version;
   if (version) document.querySelector(".version").textContent = `v${version} · Pipeline Atlas`;
   render();
@@ -182,8 +238,9 @@ async function performAction(row, action) {
   const isSchedule = state.view === "schedules";
   const endpoint = isSchedule ? `/api/schedules/${encodeURIComponent(row.scheduleId ?? row.id)}/${action === "play" ? "play" : "take-ownership"}` : `/api/pipelines/${encodeURIComponent(row.pipelineId ?? row.id)}/${action}`;
   const response = await fetch(apiUrl(endpoint), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider: row.provider, projectId: row.projectId, pipelineId: row.pipelineId, scheduleId: row.scheduleId, ref: row.ref }) });
-  const result = await response.json();
-  state.notice = response.ok ? "Action submitted to GitLab." : result.error ?? "Action unavailable in demo mode.";
+  let result = {};
+  try { result = await response.json(); } catch { /* structured server errors are preferred, but never throw from the UI */ }
+  state.notice = response.ok ? "Action submitted to the provider." : result.error ?? "Action unavailable in the current mode.";
   render();
   if (response.ok) await loadWorkspace();
 }
@@ -241,7 +298,24 @@ $("failed-job-filter").addEventListener("input", (event) => { state.failedJob = 
 $("refresh").addEventListener("click", () => loadWorkspace().catch((error) => { state.notice = error.message; render(); }));
 $("export-csv").addEventListener("click", exportCsv);
 $("start-pipeline").addEventListener("click", () => startPipeline().catch((error) => { state.notice = error.message; render(); }));
-$("simulate-event").addEventListener("click", async () => { const button = $("simulate-event"); button.disabled = true; button.textContent = "Publishing…"; await fetch(apiUrl("/api/simulate"), { method: "POST" }); await loadWorkspace(); button.disabled = false; button.textContent = "+ Simulate event"; });
+$ ("simulate-event").addEventListener("click", async () => {
+  const button = $("simulate-event");
+  button.disabled = true;
+  button.textContent = "Publishing…";
+  try {
+    const response = await fetch(apiUrl("/api/simulate"), { method: "POST" });
+    let result = {};
+    try { result = await response.json(); } catch { /* handled below */ }
+    if (!response.ok) throw new Error(result.error ?? "Simulation unavailable in provider mode.");
+    await loadWorkspace();
+  } catch (error) {
+    state.notice = error.message;
+    render();
+  } finally {
+    button.disabled = false;
+    button.textContent = "+ Simulate event";
+  }
+});
 
 setInterval(() => { if (document.visibilityState === "visible") loadWorkspace().catch(() => {}); }, 30_000);
 loadWorkspace().catch((error) => { $("notice").textContent = error.message; });

@@ -4,9 +4,39 @@ const asArray = (value) => Array.isArray(value) ? value : [];
 const shortSha = (value) => String(value ?? "").slice(0, 7);
 const projectRef = (project) => project.path_with_namespace ?? project.path ?? project.name;
 
+export class GitLabRequestError extends Error {
+  constructor(message, { status = null, contentType = "", endpoint = "", classification = "provider_error", requestId = "" } = {}) {
+    super(message);
+    this.name = "GitLabRequestError";
+    this.status = status;
+    this.contentType = contentType;
+    this.endpoint = endpoint;
+    this.classification = classification;
+    this.requestId = requestId;
+  }
+}
+
+function endpointCategory(path) {
+  if (path.includes("/groups")) return "groups";
+  if (path.includes("/projects") && path.includes("/pipelines")) return "pipelines";
+  if (path.includes("/projects")) return "projects";
+  return "provider";
+}
+
+function log(level, event, fields = {}) {
+  const entry = { timestamp: new Date().toISOString(), level, event, ...fields };
+  const write = level === "error" ? console.error : level === "warn" ? console.warn : console.info;
+  write(JSON.stringify(entry));
+}
+
+function normalizeBaseUrl(value) {
+  const raw = String(value ?? "https://gitlab.com").trim().replace(/\/+$/, "");
+  return raw.replace(/\/api\/v4$/i, "");
+}
+
 export class GitLabClient {
   constructor({ baseUrl, token, groupId, groupIds = [], historyDays = 30, includeSubgroups = true, onlyTopLevel = true, onlyGroupIds = [], skipGroupIds = [], skipProjectIds = [], maxProjects = 200, maxPipelinesPerProject = 500, maxSchedulesPerProject = 100, maxBranchesPerProject = 500, maxJobsPerProject = 500, maxPages = 20, concurrency = 4, requestTimeoutMs = 30000 }) {
-    this.baseUrl = baseUrl.replace(/\/$/, "");
+    this.baseUrl = normalizeBaseUrl(baseUrl);
     this.token = token;
     this.groupId = groupId;
     this.groupIds = [...new Set([...(groupIds.length ? groupIds : [groupId]).filter(Boolean).map(String)])];
@@ -25,15 +55,45 @@ export class GitLabClient {
     this.concurrency = Math.max(1, Number(concurrency) || 4);
     this.requestTimeoutMs = Math.max(1000, Number(requestTimeoutMs) || 30000);
     this.provider = "gitlab";
+    this.lastErrors = [];
   }
 
   async request(path, options = {}) {
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      const response = await fetch(`${this.baseUrl}/api/v4${path}`, { ...options, signal: AbortSignal.timeout(this.requestTimeoutMs), headers: { "content-type": "application/json", "private-token": this.token, ...(options.headers ?? {}) } });
-      if (response.ok) return response.status === 204 ? null : response.json();
-      if (![429, 500, 502, 503, 504].includes(response.status) || attempt === 2) throw new Error(`GitLab API ${response.status} for ${path}`);
+      const requestId = `gitlab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      let response;
+      try {
+        response = await fetch(`${this.baseUrl}/api/v4${path}`, {
+          ...options,
+          redirect: "manual",
+          signal: AbortSignal.timeout(this.requestTimeoutMs),
+          headers: { accept: "application/json", "content-type": "application/json", "private-token": this.token, ...(options.headers ?? {}) }
+        });
+      } catch (error) {
+        throw new GitLabRequestError(`GitLab request failed for ${endpointCategory(path)}`, { endpoint: endpointCategory(path), classification: error?.name === "TimeoutError" ? "timeout" : "connection_error", requestId });
+      }
+      const contentType = response.headers?.get?.("content-type") ?? "";
+      if (response.status >= 300 && response.status < 400) {
+        throw new GitLabRequestError(`GitLab returned an unexpected redirect for ${endpointCategory(path)}`, { status: response.status, contentType, endpoint: endpointCategory(path), classification: "unexpected_redirect", requestId });
+      }
+      if (response.ok) {
+        if (response.status === 204) return null;
+        try {
+          if (contentType && !/application\/json|\+json/i.test(contentType)) {
+            throw new GitLabRequestError(`GitLab returned non-JSON content for ${endpointCategory(path)}`, { status: response.status, contentType, endpoint: endpointCategory(path), classification: "non_json_response", requestId });
+          }
+          return await response.json();
+        } catch (error) {
+          if (error instanceof GitLabRequestError) throw error;
+          throw new GitLabRequestError(`GitLab returned invalid JSON for ${endpointCategory(path)}`, { status: response.status, contentType, endpoint: endpointCategory(path), classification: "invalid_json", requestId });
+        }
+      }
+      const classification = response.status === 401 || response.status === 403 ? "authentication_or_authorization" : response.status === 404 ? "not_found" : response.status === 429 ? "rate_limited" : response.status >= 500 ? "upstream_error" : "http_error";
+      if (![429, 500, 502, 503, 504].includes(response.status) || attempt === 2) throw new GitLabRequestError(`GitLab API request failed for ${endpointCategory(path)}`, { status: response.status, contentType, endpoint: endpointCategory(path), classification, requestId });
       const retryAfter = Number(response.headers.get("retry-after") ?? 0);
-      await new Promise((resolve) => setTimeout(resolve, Math.min(2000, Math.max(100, retryAfter * 1000 || 250 * (attempt + 1)))));
+      const delay = Math.min(5000, Math.max(100, retryAfter * 1000 || 250 * (attempt + 1) + Math.floor(Math.random() * 100)));
+      log("warn", "gitlab_request_retry", { endpoint: endpointCategory(path), status: response.status, attempt: attempt + 1, delayMs: delay, requestId });
+      await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }
 
@@ -70,6 +130,10 @@ export class GitLabClient {
   listPipelines(projectId) {
     const updatedAfter = new Date(Date.now() - Math.max(1, this.historyDays) * 86_400_000).toISOString();
     return this.requestAll(`/projects/${encodeURIComponent(projectId)}/pipelines?order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(updatedAfter)}`, Math.ceil(this.maxPipelinesPerProject / 100)).then((items) => items.slice(0, this.maxPipelinesPerProject));
+  }
+
+  listLatestPipeline(projectId) {
+    return this.request(`/projects/${encodeURIComponent(projectId)}/pipelines?order_by=updated_at&sort=desc&per_page=1&page=1`).then((items) => asArray(items)[0] ?? null);
   }
 
   listSchedules(projectId) {
@@ -111,8 +175,12 @@ export class GitLabClient {
   }
 
   async loadWorkspace() {
+    this.lastErrors = [];
+    const startedAt = Date.now();
+    log("info", "gitlab_sync_start", { baseUrl: this.baseUrl, historyDays: this.historyDays, groupScope: this.groupIds.length ? "configured" : "accessible_top_level_groups" });
     const groups = await this.listGroups();
     const sourceProjects = asArray(await this.listProjects(groups)).slice(0, this.maxProjects);
+    log("info", "gitlab_projects_discovered", { groups: groups.length, projects: sourceProjects.length, truncated: sourceProjects.length >= this.maxProjects });
     const projects = sourceProjects.map((project) => ({
       id: String(project.id),
       provider: this.provider,
@@ -130,12 +198,22 @@ export class GitLabClient {
     }));
     const records = await mapWithConcurrency(sourceProjects, this.concurrency, async (project, index) => {
       const projectId = project.id;
-      const [pipelines, schedules, branches, jobs] = await Promise.all([
-        this.listPipelines(projectId).catch(() => []),
-        this.listSchedules(projectId).catch(() => []),
-        this.listBranches(projectId).catch(() => []),
-        this.listJobs(projectId).catch(() => [])
+      const load = async (category, fn, fallback) => {
+        try { return await fn(); } catch (error) {
+          const detail = { provider: this.provider, projectId: String(projectId), endpoint: category, status: error.status ?? null, classification: error.classification ?? "provider_error", message: error.message, requestId: error.requestId ?? "" };
+          this.lastErrors.push(detail);
+          log("warn", "gitlab_partial_failure", detail);
+          return fallback;
+        }
+      };
+      const [historicalPipelines, latestPipeline, schedules, branches, jobs] = await Promise.all([
+        load("pipelines", () => this.listPipelines(projectId), []),
+        load("latest_pipeline", () => this.listLatestPipeline(projectId), null),
+        load("schedules", () => this.listSchedules(projectId), []),
+        load("branches", () => this.listBranches(projectId), []),
+        load("jobs", () => this.listJobs(projectId), [])
       ]);
+      const pipelines = [...asArray(historicalPipelines), ...(latestPipeline ? [latestPipeline] : [])].filter((pipeline, index, values) => values.findIndex((item) => String(item.id) === String(pipeline.id)) === index);
       const projectName = projects[index]?.name ?? project.name;
       const normalizedPipelines = asArray(pipelines).map((pipeline) => ({
         id: `gitlab-${projectId}-${pipeline.id}`,
@@ -239,7 +317,7 @@ export class GitLabClient {
       return { normalizedPipelines, normalizedSchedules, normalizedBranches, normalizedJobs, artifacts };
     });
     const pipelines = records.flatMap((record) => record.normalizedPipelines);
-    return {
+    const workspace = {
       dashboard: buildDashboard(pipelines),
       groups: groups.map((group) => ({ id: String(group.id), provider: this.provider, providerLabel: "GitLab CI", name: group.name, path: group.full_path, webUrl: group.web_url })),
       latestPipelines: projects.map((project) => pipelines.filter((pipeline) => pipeline.projectId === project.id).sort((a, b) => new Date(b.startedAt ?? 0) - new Date(a.startedAt ?? 0))[0]).filter(Boolean),
@@ -249,6 +327,9 @@ export class GitLabClient {
       jobs: records.flatMap((record) => record.normalizedJobs),
       artifacts: records.flatMap((record) => record.artifacts)
     };
+    workspace.providerErrors = this.lastErrors;
+    log("info", "gitlab_sync_complete", { groups: groups.length, projects: projects.length, pipelines: pipelines.length, latestPipelines: workspace.latestPipelines.length, partialFailures: this.lastErrors.length, durationMs: Date.now() - startedAt });
+    return workspace;
   }
 
   pipelineAction(item, action) {
