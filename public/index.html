@@ -3,9 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="GitLab Lens unifies GitLab CI, GitHub Actions, Jenkins, pipelines, schedules, jobs, artifacts, and delivery risk in one view." />
+    <meta name="description" content="Pipeline Atlas unifies GitLab CI, GitHub Actions, Jenkins, and any CI/CD pipeline in one delivery intelligence view." />
     <meta name="base-path" content="__BASE_PATH__" />
-    <title>GitLab Lens</title>
+    <title>Pipeline Atlas</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -26,7 +26,7 @@
           <a class="nav-link" href="#favorites" data-view="favorites"><span>★</span>Favorites</a>
           <a class="nav-link" href="#failures" data-view="overview"><span>!</span>Risk clusters <em id="nav-alert-count">0</em></a>
         </nav>
-        <div class="sidebar-footer"><div class="signal"><span class="pulse"></span>Ingestion healthy</div><div class="version">v0.5.0 · GitLab Lens</div></div>
+        <div class="sidebar-footer"><div class="signal"><span class="pulse"></span>Ingestion healthy</div><div class="version">v0.0.1 · Pipeline Atlas</div></div>
       </aside>
 
       <main class="main" id="overview">
@@ -63,9 +63,16 @@
           <article class="panel"><div class="panel-heading"><div><h3>Repeat failure clusters</h3><p>Patterns worth fixing once, not retrying forever.</p></div><a href="#pipelines" class="text-link" data-view="pipelines">View pipelines →</a></div><div id="failure-clusters" class="cluster-list"></div></article>
           <article class="panel controls-card"><div class="panel-heading"><div><h3>Delivery controls</h3><p>Guardrails currently in effect.</p></div><span class="shield">⌑</span></div><div class="control-row"><span><b>Critical CVE gate</b><small>Stops promotion on critical findings</small></span><span class="toggle on">●</span></div><div class="control-row"><span><b>Flaky test quarantine</b><small>Labels repeat offenders for review</small></span><span class="toggle on">●</span></div><div class="control-row"><span><b>Change-risk review</b><small>Required for high-risk releases</small></span><span class="toggle on">●</span></div></article>
         </section>
-        <footer class="footer"><span>GitLab Lens · one view for every delivery system</span><span>Provider adapters · <a href="api/health">health</a></span></footer>
+        <footer class="footer"><span>Pipeline Atlas · one view for every delivery system</span><span>Provider adapters · <a href="api/health">health</a></span></footer>
       </main>
     </div>
+    <script>
+      document.querySelector('.brand span:last-child').innerHTML = 'pipeline<br /><strong>atlas</strong>';
+      document.querySelector('.version').textContent = 'v0.0.1 · Pipeline Atlas';
+      document.querySelector('.eyebrow.accent').textContent = 'PIPELINE ATLAS';
+      document.querySelector('.hero-copy').textContent = 'GitLab CI, GitHub Actions, Jenkins, and every CI/CD provider with schedules, jobs, artifacts, and explainable risk without switching tabs.';
+      document.querySelector('.footer span').textContent = 'Pipeline Atlas · one view for every delivery system';
+    </script>
     <script type="module" src="app.js"></script>
   </body>
 </html>

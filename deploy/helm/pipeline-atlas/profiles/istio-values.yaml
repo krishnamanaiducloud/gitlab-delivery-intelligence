@@ -1,0 +1,16 @@
+# Istio path-based deployment. The application receives the same base path so
+# API calls and static assets work behind the VirtualService prefix.
+basePath: /pipeline-atlas
+ingress:
+  enabled: false
+route:
+  enabled: false
+istio:
+  enabled: true
+  virtualService:
+    hosts:
+      - pipeline-atlas.example.com
+    gateways:
+      - istio-system/ingressgateway
+    prefix: /pipeline-atlas
+    rewrite: ""

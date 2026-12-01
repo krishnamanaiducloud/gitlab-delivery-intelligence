@@ -1,0 +1,27 @@
+{{- if .Values.istio.enabled }}
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: {{ include "pipeline-atlas.fullname" . }}
+  labels:
+    {{- include "pipeline-atlas.labels" . | nindent 4 }}
+spec:
+  hosts:
+    {{- toYaml .Values.istio.virtualService.hosts | nindent 4 }}
+  gateways:
+    {{- toYaml .Values.istio.virtualService.gateways | nindent 4 }}
+  http:
+    - name: pipeline-atlas
+      match:
+        - uri:
+            prefix: {{ default .Values.basePath .Values.istio.virtualService.prefix | default "/" | quote }}
+      route:
+        - destination:
+            host: {{ include "pipeline-atlas.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local
+            port:
+              number: {{ .Values.service.port }}
+      {{- with .Values.istio.virtualService.rewrite }}
+      rewrite:
+        uri: {{ . | quote }}
+      {{- end }}
+{{- end }}

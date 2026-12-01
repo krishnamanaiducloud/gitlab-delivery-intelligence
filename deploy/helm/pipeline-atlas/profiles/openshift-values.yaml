@@ -1,0 +1,11 @@
+# OpenShift: use a native Route and the namespace's restricted-v2 SCC.
+# No runAsUser is set so OpenShift can inject the namespace-specific UID.
+ingress:
+  enabled: false
+route:
+  enabled: true
+  host: pipeline-atlas.apps.example.com
+istio:
+  enabled: false
+openshift:
+  restrictedScc: true

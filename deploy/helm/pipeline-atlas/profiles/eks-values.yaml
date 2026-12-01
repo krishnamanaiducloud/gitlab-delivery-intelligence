@@ -1,0 +1,10 @@
+# Amazon EKS: use the cluster's configured Ingress controller or ALB class.
+ingress:
+  enabled: true
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/target-type: ip
+route:
+  enabled: false
+istio:
+  enabled: false

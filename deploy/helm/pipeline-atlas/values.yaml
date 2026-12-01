@@ -1,14 +1,19 @@
 replicaCount: 2
 
 image:
-  repository: docker.io/mohankrishna999/gitlab-lens
-  tag: "0.5.0"
-  digest: "sha256:f18969429bb0936074dff092e34724c99bc4b5fc81afe3da6622fea66c710f7c"
+  repository: docker.io/mohankrishna999/pipeline-atlas
+  tag: "0.0.1"
+  # Production release digest for pipeline-atlas:0.0.1.
+  digest: "sha256:8d3d3bca4eb3ad316805b558f34ebdf7a6b81be8245f08cd7076025f1d2781e1"
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""
+
+# Leave empty for a root deployment. Set to /pipeline-atlas when a gateway
+# exposes the application below a path prefix.
+basePath: ""
 
 serviceAccount:
   create: true
@@ -41,7 +46,7 @@ ingress:
   className: ""
   annotations: {}
   hosts:
-    - host: gitlab-lens.example.com
+    - host: pipeline-atlas.example.com
       paths:
         - path: /
           pathType: Prefix
@@ -55,6 +60,23 @@ route:
   tls:
     termination: edge
     insecureEdgeTerminationPolicy: Redirect
+
+# Istio VirtualService is opt-in. The gateway is normally managed by the
+# platform team; this chart only creates the application routing rule.
+istio:
+  enabled: false
+  virtualService:
+    hosts:
+      - pipeline-atlas.example.com
+    gateways:
+      - istio-system/ingressgateway
+    prefix: ""
+    rewrite: ""
+
+# Use the platform's restricted policy/SCC. No custom SCC is created by this
+# chart. In OpenShift, omit runAsUser so the namespace UID can be injected.
+openshift:
+  restrictedScc: true
 
 resources:
   requests:

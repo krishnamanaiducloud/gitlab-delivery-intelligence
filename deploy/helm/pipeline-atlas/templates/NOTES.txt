@@ -1,0 +1,17 @@
+Pipeline Atlas has been installed.
+
+Kubernetes port-forward:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "pipeline-atlas.fullname" . }} 8080:{{ .Values.service.port }}
+
+OpenShift route:
+  Enable with --set route.enabled=true, then run:
+  oc -n {{ .Release.Namespace }} get route {{ include "pipeline-atlas.fullname" . }}
+
+OpenShift security:
+  This chart does not create a custom SCC. It is compatible with the
+  restricted-v2 SCC because it does not set a fixed UID or privileged fields.
+  If your cluster policy requires an explicit grant, an administrator can run:
+  oc adm policy add-scc-to-user restricted-v2 -z {{ include "pipeline-atlas.serviceAccountName" . }} -n {{ .Release.Namespace }}
+
+Istio:
+  {{- if .Values.istio.enabled }}A VirtualService was created for the configured host and path prefix.{{ else }}Enable with --set istio.enabled=true and set istio.virtualService.hosts/gateways.{{ end }}

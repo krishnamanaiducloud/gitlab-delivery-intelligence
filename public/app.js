@@ -1,4 +1,4 @@
-const state = { workspace: null, config: null, view: "overview", search: "", status: "all", group: "", branch: "", trigger: "", topic: "", failedJob: "", sortKey: "updatedAt", sortDirection: "desc", selected: null, notice: "", favorites: new Set(JSON.parse(sessionStorage.getItem("gitlab-lens-favorites") ?? "[]")), pinned: new Set(JSON.parse(sessionStorage.getItem("gitlab-lens-pinned-pipelines") ?? "[]")) };
+const state = { workspace: null, config: null, view: "overview", search: "", status: "all", group: "", branch: "", trigger: "", topic: "", failedJob: "", sortKey: "updatedAt", sortDirection: "desc", selected: null, notice: "", favorites: new Set(JSON.parse(sessionStorage.getItem("pipeline-atlas-favorites") ?? "[]")), pinned: new Set(JSON.parse(sessionStorage.getItem("pipeline-atlas-pinned-pipelines") ?? "[]")) };
 const $ = (id) => document.getElementById(id);
 const basePath = document.querySelector('meta[name="base-path"]')?.content ?? "";
 const apiUrl = (path) => `${basePath}${path}`;
@@ -166,14 +166,14 @@ async function performAction(row, action) {
   if (action === "favorite") {
     const key = String(row.id);
     state.favorites.has(key) ? state.favorites.delete(key) : state.favorites.add(key);
-    sessionStorage.setItem("gitlab-lens-favorites", JSON.stringify([...state.favorites]));
+    sessionStorage.setItem("pipeline-atlas-favorites", JSON.stringify([...state.favorites]));
     renderTable();
     return;
   }
   if (action === "pin") {
     const key = String(row.pipelineId ?? row.id);
     state.pinned.has(key) ? state.pinned.delete(key) : state.pinned.add(key);
-    sessionStorage.setItem("gitlab-lens-pinned-pipelines", JSON.stringify([...state.pinned]));
+    sessionStorage.setItem("pipeline-atlas-pinned-pipelines", JSON.stringify([...state.pinned]));
     renderTable();
     return;
   }
@@ -239,7 +239,7 @@ $("failed-job-filter").addEventListener("input", (event) => { state.failedJob = 
 $("refresh").addEventListener("click", () => loadWorkspace().catch((error) => { state.notice = error.message; render(); }));
 $("export-csv").addEventListener("click", exportCsv);
 $("start-pipeline").addEventListener("click", () => startPipeline().catch((error) => { state.notice = error.message; render(); }));
-$("simulate-event").addEventListener("click", async () => { const button = $("simulate-event"); button.disabled = true; button.textContent = "Publishing…"; await fetch("/api/simulate", { method: "POST" }); await loadWorkspace(); button.disabled = false; button.textContent = "+ Simulate event"; });
+$("simulate-event").addEventListener("click", async () => { const button = $("simulate-event"); button.disabled = true; button.textContent = "Publishing…"; await fetch(apiUrl("/api/simulate"), { method: "POST" }); await loadWorkspace(); button.disabled = false; button.textContent = "+ Simulate event"; });
 
 setInterval(() => { if (document.visibilityState === "visible") loadWorkspace().catch(() => {}); }, 30_000);
 loadWorkspace().catch((error) => { $("notice").textContent = error.message; });

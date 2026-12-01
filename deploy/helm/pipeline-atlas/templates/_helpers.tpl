@@ -1,31 +1,31 @@
-{{- define "delivery-observatory.name" -}}
+{{- define "pipeline-atlas.name" -}}
 {{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
-{{- define "delivery-observatory.fullname" -}}
+{{- define "pipeline-atlas.fullname" -}}
 {{- if .Values.fullnameOverride }}
 {{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
 {{- else }}
-{{- printf "%s-%s" .Release.Name (include "delivery-observatory.name" .) | trunc 63 | trimSuffix "-" }}
+{{- printf "%s-%s" .Release.Name (include "pipeline-atlas.name" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
 {{- end }}
 
-{{- define "delivery-observatory.labels" -}}
+{{- define "pipeline-atlas.labels" -}}
 helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
-app.kubernetes.io/name: {{ include "delivery-observatory.name" . }}
+app.kubernetes.io/name: {{ include "pipeline-atlas.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 
-{{- define "delivery-observatory.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "delivery-observatory.name" . }}
+{{- define "pipeline-atlas.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "pipeline-atlas.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
-{{- define "delivery-observatory.serviceAccountName" -}}
+{{- define "pipeline-atlas.serviceAccountName" -}}
 {{- if .Values.serviceAccount.create }}
-{{- default (include "delivery-observatory.fullname" .) .Values.serviceAccount.name }}
+{{- default (include "pipeline-atlas.fullname" .) .Values.serviceAccount.name }}
 {{- else }}
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}

@@ -1,0 +1,8 @@
+# k3s: expose through the bundled Traefik Ingress controller.
+ingress:
+  enabled: true
+  className: traefik
+route:
+  enabled: false
+istio:
+  enabled: false

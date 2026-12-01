@@ -1,8 +1,8 @@
 {
-  "name": "gitlab-lens",
-  "version": "0.5.0",
+  "name": "pipeline-atlas",
+  "version": "0.0.1",
   "private": true,
-  "description": "A provider-neutral delivery intelligence dashboard for GitLab, GitHub Actions, and Jenkins teams.",
+  "description": "A provider-neutral CI/CD delivery intelligence workspace for every pipeline system.",
   "type": "module",
   "scripts": {
     "start": "node server.js",

@@ -1,50 +1,45 @@
-# Kubernetes deployment
+# Pipeline Atlas Kubernetes deployment
 
-The Helm chart in `deploy/helm/delivery-observatory` is designed for Kubernetes
-1.25+, kind, EKS, and OpenShift.
+The Helm chart in `deploy/helm/pipeline-atlas` targets Kubernetes 1.25+, kind,
+EKS, Rancher, k3s, OpenShift, and Istio-enabled clusters. The chart version is
+`0.0.1`; the same image and restricted security contract are used across the
+profiles.
 
-## Install
-
-```sh
-helm upgrade --install gitlab-lens \
-  deploy/helm/delivery-observatory \
-  --namespace gitlab-lens \
-  --create-namespace
-```
-
-The same chart is available as an OCI artifact:
+## Install a profile
 
 ```sh
-helm upgrade --install gitlab-lens \
-  oci://docker.io/mohankrishna999/gitlab-lens-helm \
-  --version 0.5.0 \
-  --namespace gitlab-lens \
-  --create-namespace
+helm upgrade --install pipeline-atlas deploy/helm/pipeline-atlas \
+  --namespace pipeline-atlas --create-namespace \
+  -f deploy/helm/pipeline-atlas/profiles/kubernetes-values.yaml
 ```
 
-The chart defaults to the production image. Select a debug image explicitly for
-development-only troubleshooting:
+Use `openshift-values.yaml`, `rancher-values.yaml`, `eks-values.yaml`,
+`kind-values.yaml`, or `k3s-values.yaml` for those platforms. The
+`istio-values.yaml` profile creates an Istio VirtualService at `/pipeline-atlas`
+and sets the same application base path so browser assets and API requests
+follow the prefix.
+
+## OCI chart
 
 ```sh
-helm upgrade --install gitlab-lens \
-  deploy/helm/delivery-observatory \
-  --set image.repository=docker.io/mohankrishna999/gitlab-lens \
-  --set image.tag=0.5.0-debug \
-  --set image.digest=""
+helm upgrade --install pipeline-atlas \
+  oci://docker.io/mohankrishna999/pipeline-atlas-helm \
+  --version 0.0.1 \
+  --namespace pipeline-atlas --create-namespace
 ```
 
-OpenShift can expose the service through a Route:
+## OpenShift
 
-```sh
-helm upgrade --install gitlab-lens deploy/helm/delivery-observatory \
-  --set route.enabled=true
-```
+The chart emits a native Route when the OpenShift profile is selected. It does
+not create a custom SCC. The deployment leaves `runAsUser` unset, uses no
+privileged capabilities, and is compatible with the namespace's restricted-v2
+SCC. If the cluster requires an explicit service-account grant, an administrator
+can use `oc adm policy add-scc-to-user` for the rendered account.
 
-The pod does not request a fixed UID, so OpenShift can inject its namespace UID.
-Provider credentials should be supplied with `envFrom` from a Kubernetes Secret.
-Set `DELIVERY_PROVIDERS=gitlab,github,jenkins` and provide the corresponding
-`GITLAB_*`, `GITHUB_*`, and `JENKINS_*` variables. The service aggregates all
-configured providers in one workspace.
-It runs without privilege escalation, drops Linux capabilities, uses the default
-seccomp profile, and has a read-only root filesystem. The application does not
-write to disk or require a Kubernetes API token.
+## Credentials and security
+
+Provide provider credentials with `envFrom` from a Kubernetes Secret. Set
+`DELIVERY_PROVIDERS` and the matching provider variables. The pod runs without
+privilege escalation, drops Linux capabilities, uses RuntimeDefault seccomp, and
+has a read-only root filesystem. The application does not write to disk or need
+a Kubernetes API token.

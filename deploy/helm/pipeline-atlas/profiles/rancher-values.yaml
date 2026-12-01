@@ -1,0 +1,8 @@
+# Rancher-managed Kubernetes: use the cluster's Ingress controller.
+ingress:
+  enabled: true
+  className: nginx
+route:
+  enabled: false
+istio:
+  enabled: false

@@ -1,6 +1,6 @@
-# GitLab Lens
+# Pipeline Atlas
 
-GitLab Lens is a simple, independent delivery workspace for GitLab CI, GitHub Actions, Jenkins, pipelines, schedules, projects, branches, jobs, artifacts, and explainable delivery risk.
+Pipeline Atlas is a simple, independent delivery workspace for GitLab CI, GitHub Actions, Jenkins, and any CI/CD pipeline system. It brings pipelines, schedules, projects, branches, jobs, artifacts, and explainable delivery risk into one view.
 
 The application runs in demo mode without credentials and switches to provider mode when one or more provider credentials are configured. All configured providers are aggregated into one workspace.
 
@@ -39,7 +39,7 @@ Open <http://localhost:8080>.
 
 ## Connect providers
 
-Without configuration, GitLab Lens uses safe demo data. To connect a GitLab group,
+Without configuration, Pipeline Atlas uses safe demo data. To connect a GitLab group,
 provide the API URL, a read-capable personal/project token, and the group ID:
 
 ```sh
@@ -63,7 +63,7 @@ GitHub can use `GITHUB_ORG` instead of `GITHUB_OWNER`; Jenkins discovers top-lev
 
 ### Any other CI/CD system
 
-Because CI/CD vendors do not share one API, GitLab Lens also exposes a canonical
+Because CI/CD vendors do not share one API, Pipeline Atlas also exposes a canonical
 ingestion endpoint for every other system: CircleCI, Azure DevOps, Bitbucket,
 Buildkite, TeamCity, Drone, Tekton, Argo Workflows, or an internal pipeline engine
 can publish the same event shape.
@@ -96,8 +96,8 @@ queue or database in a multi-replica production deployment for durable event his
 ## Run with Docker
 
 ```sh
-docker build -t gitlab-lens:dev .
-docker run --rm -p 8080:8080 gitlab-lens:dev
+docker build -t pipeline-atlas:dev .
+docker run --rm -p 8080:8080 pipeline-atlas:dev
 ```
 
 The production image uses the tested, non-root Distroless Node 24 runtime. It contains
@@ -118,8 +118,8 @@ The repository provides two explicit image contracts:
 Published images:
 
 ```text
-docker.io/mohankrishna999/gitlab-lens:0.5.0
-docker.io/mohankrishna999/gitlab-lens:0.5.0-debug
+docker.io/mohankrishna999/pipeline-atlas:0.0.1
+docker.io/mohankrishna999/pipeline-atlas:0.0.1-debug
 ```
 
 Both variants were tested with Trivy (zero findings) and Grype with `--only-fixed`
@@ -131,16 +131,20 @@ The chart supports kind, EKS, upstream Kubernetes, and OpenShift. It defaults to
 non-root, read-only deployment and has an opt-in OpenShift Route:
 
 ```sh
-helm upgrade --install gitlab-lens \
-  oci://docker.io/mohankrishna999/gitlab-lens-helm \
-  --version 0.5.0 \
-  --namespace gitlab-lens \
+helm upgrade --install pipeline-atlas \
+  oci://docker.io/mohankrishna999/pipeline-atlas-helm \
+  --version 0.0.1 \
+  --namespace pipeline-atlas \
   --create-namespace
 ```
 
-For a local checkout, use `deploy/helm/delivery-observatory`. Use
-`--set route.enabled=true` on OpenShift or `--set ingress.enabled=true` with an
-Ingress controller on Kubernetes/EKS.
+For a local checkout, use `deploy/helm/pipeline-atlas`. Choose a cluster overlay
+from `deploy/helm/pipeline-atlas/profiles`: OpenShift, Rancher, EKS, kind, k3s,
+standard Kubernetes, or Istio path routing. OpenShift uses a native Route and
+does not install a custom SCC; the pod leaves UID assignment to `restricted-v2`.
+The Istio profile sets `BASE_PATH=/pipeline-atlas` and creates a VirtualService
+with a matching dynamic prefix so static assets and API calls work below that
+path.
 
 Artifact Hub catalogs Helm repositories and OCI charts; it is not the chart storage
 registry. The chart is published to the Docker Hub OCI endpoint above and can be

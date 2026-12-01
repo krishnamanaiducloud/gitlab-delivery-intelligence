@@ -2,12 +2,12 @@
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: {{ include "delivery-observatory.fullname" . }}
+  name: {{ include "pipeline-atlas.fullname" . }}
   labels:
-    {{- include "delivery-observatory.labels" . | nindent 4 }}
+    {{- include "pipeline-atlas.labels" . | nindent 4 }}
 spec:
   minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
   selector:
     matchLabels:
-      {{- include "delivery-observatory.selectorLabels" . | nindent 6 }}
+      {{- include "pipeline-atlas.selectorLabels" . | nindent 6 }}
 {{- end }}

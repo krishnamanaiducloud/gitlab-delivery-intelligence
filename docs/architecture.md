@@ -1,8 +1,8 @@
-# GitLab Lens architecture
+# Pipeline Atlas architecture
 
 ## Intent
 
-GitLab Lens is an independent, provider-neutral delivery workspace. It combines practical CI visibility with delivery-risk explanations and promotion controls.
+Pipeline Atlas is an independent, provider-neutral delivery workspace. It combines practical CI visibility with delivery-risk explanations and promotion controls.
 
 ## First vertical slice
 

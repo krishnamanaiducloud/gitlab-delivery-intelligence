@@ -1,0 +1,10 @@
+# kind/local development: keep the service internal for port-forwarding.
+ingress:
+  enabled: false
+route:
+  enabled: false
+istio:
+  enabled: false
+replicaCount: 1
+podDisruptionBudget:
+  enabled: false

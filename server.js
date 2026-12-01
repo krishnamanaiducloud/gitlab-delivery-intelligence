@@ -11,7 +11,7 @@ const publicRoot = path.join(root, "public");
 const port = Number(process.env.PORT ?? 8080);
 const basePath = String(process.env.BASE_PATH ?? "").trim().replace(/^\/+|\/+$/g, "");
 const routeBasePath = basePath ? `/${basePath}` : "";
-const version = "0.5.0";
+const version = "0.0.1";
 const providers = createConfiguredProviders();
 const providerMap = new Map(providers.map((provider) => [provider.provider, provider]));
 const remoteEnabled = providers.length > 0;
@@ -90,7 +90,7 @@ async function serveStatic(response, pathname) {
 }
 
 async function handleApi(request, response, url) {
-  if (request.method === "GET" && (url.pathname === "/api/health" || url.pathname === "/health")) return writeJson(response, 200, { status: "ok", service: "gitlab-lens", version, mode: remoteEnabled || ingestedWorkspaces.length ? "providers" : "demo", providers: [...new Set([...providers.map((provider) => provider.provider), ...ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)])] });
+  if (request.method === "GET" && (url.pathname === "/api/health" || url.pathname === "/health")) return writeJson(response, 200, { status: "ok", service: "pipeline-atlas", version, mode: remoteEnabled || ingestedWorkspaces.length ? "providers" : "demo", providers: [...new Set([...providers.map((provider) => provider.provider), ...ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)])] });
   if (request.method === "GET" && url.pathname === "/api/config") {
     return writeJson(response, 200, { mode: remoteEnabled || ingestedWorkspaces.length ? "providers" : "demo", basePath: routeBasePath || "/", providers: [...new Set([...providers.map((provider) => provider.provider), ...ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)])], cacheTtlSeconds, pipelineHistoryDays: Number(process.env.PIPELINE_HISTORY_DAYS ?? process.env.GITLAB_PIPELINE_HISTORY_DAYS ?? 5), readOnly: apiReadOnly, hideWriteActions, policy: { maxRisk: Number(promotionPolicy.maxRisk ?? 70), blockCritical: promotionPolicy.blockCritical !== false, maxFailedTests: Number(promotionPolicy.maxFailedTests ?? 0) }, features: ["groups", "latest-pipelines", "pipelines", "schedules", "projects", "branches", "jobs", "artifacts", "sorting", "filtering", "topic-filters", "failed-job-filters", "csv-export", "favorites", "pinned-pipelines", "pipeline-actions", "schedule-actions", "start-pipeline", "artifact-downloads", "prometheus-metrics", "dora-metrics", "deployment-timeline", "security-evidence", "policy-gates", "multi-provider-aggregation", "universal-canonical-ingestion"] });
   }
@@ -98,18 +98,18 @@ async function handleApi(request, response, url) {
     const workspace = await getWorkspace();
     const metrics = workspace.dashboard.metrics;
     return writeText(response, 200, [
-      "# HELP gitlab_lens_pipelines_total Number of pipelines in the current workspace.",
-      "# TYPE gitlab_lens_pipelines_total gauge",
-      `gitlab_lens_pipelines_total ${workspace.dashboard.pipelines.length}`,
-      "# HELP gitlab_lens_pipelines_active Number of active pipelines.",
-      "# TYPE gitlab_lens_pipelines_active gauge",
-      `gitlab_lens_pipelines_active ${metrics.active}`,
-      "# HELP gitlab_lens_pipeline_success_rate_percent Completed pipeline success rate.",
-      "# TYPE gitlab_lens_pipeline_success_rate_percent gauge",
-      `gitlab_lens_pipeline_success_rate_percent ${metrics.successRate}`,
-      "# HELP gitlab_lens_risk_alerts Number of high-risk pipelines.",
-      "# TYPE gitlab_lens_risk_alerts gauge",
-      `gitlab_lens_risk_alerts ${metrics.riskAlerts}`,
+      "# HELP pipeline_atlas_pipelines_total Number of pipelines in the current workspace.",
+      "# TYPE pipeline_atlas_pipelines_total gauge",
+      `pipeline_atlas_pipelines_total ${workspace.dashboard.pipelines.length}`,
+      "# HELP pipeline_atlas_pipelines_active Number of active pipelines.",
+      "# TYPE pipeline_atlas_pipelines_active gauge",
+      `pipeline_atlas_pipelines_active ${metrics.active}`,
+      "# HELP pipeline_atlas_pipeline_success_rate_percent Completed pipeline success rate.",
+      "# TYPE pipeline_atlas_pipeline_success_rate_percent gauge",
+      `pipeline_atlas_pipeline_success_rate_percent ${metrics.successRate}`,
+      "# HELP pipeline_atlas_risk_alerts Number of high-risk pipelines.",
+      "# TYPE pipeline_atlas_risk_alerts gauge",
+      `pipeline_atlas_risk_alerts ${metrics.riskAlerts}`,
       ""
     ].join("\n"));
   }
@@ -225,5 +225,5 @@ const server = http.createServer(async (request, response) => {
   }
 });
 
-server.listen(port, "0.0.0.0", () => console.log(`GitLab Lens listening on http://0.0.0.0:${port}`));
+server.listen(port, "0.0.0.0", () => console.log(`Pipeline Atlas listening on http://0.0.0.0:${port}`));
 process.on("SIGTERM", () => server.close(() => process.exit(0)));

@@ -1,0 +1,7 @@
+# Standard Kubernetes: expose through a Kubernetes Ingress controller.
+ingress:
+  enabled: true
+route:
+  enabled: false
+istio:
+  enabled: false
