@@ -34,3 +34,17 @@ test("workspace includes the GitLab dashboard feature collections", () => {
   assert.equal(workspace.jobs.length, 4);
   assert.equal(workspace.artifacts.length, 3);
 });
+
+test("dashboard summary stays correct at a 301-pipeline workspace size", () => {
+  const scaled = Array.from({ length: 301 }, (_, index) => ({
+    ...demoPipelines[index % demoPipelines.length],
+    id: `scaled-${index}`,
+    project: `service-${index % 24}`
+  }));
+  const dashboard = buildDashboard(scaled);
+  assert.equal(dashboard.pipelines.length, 301);
+  assert.equal(dashboard.metrics.completed + dashboard.metrics.active, 301);
+  assert.ok(Number.isFinite(dashboard.metrics.medianDurationSec));
+  assert.ok(dashboard.metrics.riskAlerts > 0);
+  assert.ok(dashboard.metrics.policyBlocked > 0);
+});

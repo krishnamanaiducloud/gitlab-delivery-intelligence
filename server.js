@@ -76,11 +76,28 @@ function applyGovernance(workspace) {
   return workspace;
 }
 
-async function getWorkspace() {
-  if (remoteEnabled || ingestedWorkspaces.length) {
-    if (workspaceCache && workspaceCache.expiresAt > Date.now()) return workspaceCache.value;
-    if (!workspaceRefresh) {
-      workspaceRefresh = (async () => {
+function deliverySummary(workspace) {
+  const allPipelines = workspace.dashboard?.pipelines ?? [];
+  const riskAlerts = allPipelines
+    .filter((pipeline) => pipeline.risk?.level === "high")
+    .sort((left, right) => Number(right.risk?.score ?? 0) - Number(left.risk?.score ?? 0))
+    .slice(0, 12);
+  const policyBlocks = allPipelines
+    .filter((pipeline) => pipeline.policy?.allowed === false)
+    .sort((left, right) => Number(right.risk?.score ?? 0) - Number(left.risk?.score ?? 0))
+    .slice(0, 12);
+  const controls = [
+    { key: "critical-cve", label: "Critical CVE gate", detail: "Stops promotion when critical evidence is present", enabled: promotionPolicy.blockCritical !== false, count: allPipelines.filter((pipeline) => Number(pipeline.vulnerabilities?.critical ?? 0) > 0).length },
+    { key: "risk-review", label: "Change-risk review", detail: `Requires review at risk score ${Number(promotionPolicy.maxRisk ?? 70)} or higher`, enabled: true, count: allPipelines.filter((pipeline) => Number(pipeline.risk?.score ?? 0) >= Number(promotionPolicy.maxRisk ?? 70)).length },
+    { key: "failed-tests", label: "Failed-test gate", detail: `Blocks more than ${Number(promotionPolicy.maxFailedTests ?? 0)} failing tests`, enabled: Number(promotionPolicy.maxFailedTests ?? 0) >= 0, count: allPipelines.filter((pipeline) => Number(pipeline.failedTests ?? 0) > Number(promotionPolicy.maxFailedTests ?? 0)).length },
+    { key: "flaky-signal", label: "Flaky-test signal", detail: "Highlights repeat offenders for review", enabled: true, count: allPipelines.filter((pipeline) => Number(pipeline.flakyTests ?? 0) > 0).length }
+  ];
+  return { riskAlerts, policyBlocks, controls, policy: { maxRisk: Number(promotionPolicy.maxRisk ?? 70), blockCritical: promotionPolicy.blockCritical !== false, maxFailedTests: Number(promotionPolicy.maxFailedTests ?? 0) } };
+}
+
+function startWorkspaceRefresh() {
+  if (workspaceRefresh) return workspaceRefresh;
+  const refresh = (async () => {
         log("info", "workspace_refresh_start", { providers: providers.map((provider) => provider.provider), cacheTtlSeconds });
         const results = await Promise.allSettled(providers.map((provider) => provider.loadWorkspace()));
         const workspaces = results.filter((result) => result.status === "fulfilled").map((result) => result.value);
@@ -93,9 +110,19 @@ async function getWorkspace() {
         workspaceCache = { value, expiresAt: Date.now() + Math.max(5, cacheTtlSeconds) * 1000 };
         log("info", "workspace_refresh_complete", { pipelines: value.dashboard.pipelines.length, projects: value.projects.length, providerErrors: value.providerErrors.length });
         return value;
-      })().finally(() => { workspaceRefresh = null; });
+  })();
+  workspaceRefresh = refresh.finally(() => { workspaceRefresh = null; });
+  return refresh;
+}
+
+async function getWorkspace() {
+  if (remoteEnabled || ingestedWorkspaces.length) {
+    if (workspaceCache && workspaceCache.expiresAt > Date.now()) return workspaceCache.value;
+    if (workspaceCache) {
+      startWorkspaceRefresh().catch((error) => log("error", "workspace_background_refresh_failed", { message: error.message }));
+      return workspaceCache.value;
     }
-    return workspaceRefresh;
+    return startWorkspaceRefresh();
   }
   return applyGovernance(buildDemoWorkspace(pipelines));
 }
@@ -175,7 +202,7 @@ async function handleApi(request, response, url) {
       const workspace = await getWorkspace();
       if (url.pathname === "/api/workspace") return writeJson(response, 200, workspace);
       if (url.pathname === "/api/dashboard") return writeJson(response, 200, workspace.dashboard);
-      if (url.pathname === "/api/summary") return writeJson(response, 200, { metrics: workspace.dashboard.metrics, deploymentTimeline: workspace.dashboard.deploymentTimeline, failureClusters: workspace.dashboard.failureClusters, generatedAt: workspace.dashboard.generatedAt, providerErrors: workspace.providerErrors ?? [] });
+      if (url.pathname === "/api/summary") return writeJson(response, 200, { metrics: workspace.dashboard.metrics, deploymentTimeline: workspace.dashboard.deploymentTimeline, failureClusters: workspace.dashboard.failureClusters, generatedAt: workspace.dashboard.generatedAt, providerErrors: workspace.providerErrors ?? [], ...deliverySummary(workspace) });
       if (url.pathname === "/api/providers/status") return writeJson(response, 200, { providers: workspace.providers ?? [], providerErrors: workspace.providerErrors ?? [], projects: workspace.projects.length, pipelines: workspace.dashboard.pipelines.length, generatedAt: workspace.dashboard.generatedAt });
       if (url.pathname === "/api/failure-clusters") return writeJson(response, 200, workspace.dashboard.failureClusters);
       const key = url.pathname.slice("/api/".length);

@@ -154,8 +154,8 @@ The repository provides two explicit image contracts:
 Published images:
 
 ```text
-docker.io/mohankrishna999/pipeline-atlas:0.0.10
-docker.io/mohankrishna999/pipeline-atlas:0.0.10-debug
+docker.io/mohankrishna999/pipeline-atlas:0.0.11
+docker.io/mohankrishna999/pipeline-atlas:0.0.11-debug
 ```
 
 Both variants were tested with Trivy (zero findings) and Grype with `--only-fixed`
@@ -170,7 +170,7 @@ manifests. Render the exact YAML for manual review or `kubectl`/`oc` application
 ```sh
 helm template pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.10 \
+  --version 0.0.11 \
   --namespace pipeline-atlas \
   -f deploy/helm/pipeline-atlas/profiles/kubernetes.yaml \
   > pipeline-atlas-rendered.yaml
@@ -226,7 +226,7 @@ Install a profile and the private values together:
 ```sh
 helm upgrade --install pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.10 \
+  --version 0.0.11 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/kubernetes.yaml \
   -f pipeline-atlas-private-values.yaml
@@ -240,11 +240,16 @@ restrict discovery to specific groups; when omitted, accessible top-level groups
 are discovered. Optional filters include
 `GITLAB_GROUP_INCLUDE_SUBGROUPS`, `GITLAB_GROUP_ONLY_TOP_LEVEL`,
 `GITLAB_GROUP_ONLY_IDS`, `GITLAB_GROUP_SKIP_IDS`, `GITLAB_PROJECT_SKIP_IDS`,
-and `GITLAB_PIPELINE_HISTORY_DAYS`. To protect memory in large GitLab
+and `GITLAB_PIPELINE_HISTORY_DAYS`. The dashboard initially loads the first 100
+pipelines and loads additional pages on demand, so a 301-pipeline workspace does
+not block the UI on a 301-row browser payload. To protect memory in large GitLab
 installations, the adapter also supports `GITLAB_MAX_PROJECTS` (default 200),
 `GITLAB_MAX_PIPELINES_PER_PROJECT` (500), `GITLAB_MAX_JOBS_PER_PROJECT` (500),
 `GITLAB_MAX_BRANCHES_PER_PROJECT` (500), `GITLAB_MAX_SCHEDULES_PER_PROJECT` (100),
-`GITLAB_REQUEST_CONCURRENCY` (4), and `GITLAB_REQUEST_TIMEOUT_MS` (30000).
+`GITLAB_REQUEST_CONCURRENCY` (8), and `GITLAB_REQUEST_TIMEOUT_MS` (30000).
+Concurrency can be lowered when GitLab rate limits are tight. Expired provider
+cache refreshes run in the background while the last good workspace remains
+available to users.
 
 The old GitLab dashboard's `GITLAB_API_TOKEN` and `GITLAB_BASE_URL` can therefore
 be reused without renaming the Secret keys. `private-token` is the HTTP header
@@ -286,14 +291,14 @@ View the defaults from the published OCI chart:
 ```sh
 helm show values \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.10
+  --version 0.0.11
 ```
 
 Download the chart, templates, and profile files locally:
 
 ```sh
 helm pull oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.10 --untar --untardir ./vendor
+  --version 0.0.11 --untar --untardir ./vendor
 ```
 
 Inspect values and rendered manifests from an installed release:
@@ -310,7 +315,7 @@ them over the chart defaults:
 ```sh
 helm upgrade pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.10 \
+  --version 0.0.11 \
   --namespace pipeline-atlas \
   -f deploy/helm/pipeline-atlas/profiles/openshift.yaml \
   -f pipeline-atlas-private-values.yaml
@@ -329,7 +334,7 @@ non-root, read-only deployment and has an opt-in OpenShift Route:
 ```sh
 helm upgrade --install pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.10 \
+  --version 0.0.11 \
   --namespace pipeline-atlas \
   --create-namespace
 ```
@@ -354,7 +359,7 @@ cp deploy/helm/pipeline-atlas/profiles/openshift-simple.yaml pipeline-atlas-valu
 
 helm upgrade --install pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.10 \
+  --version 0.0.11 \
   --namespace pipeline-atlas --create-namespace \
   -f pipeline-atlas-values.yaml
 ```
@@ -373,27 +378,27 @@ cluster profile. The namespace is supplied with `--namespace`.
 ```sh
 # Standard Kubernetes / Rancher / EKS / k3s
 helm upgrade --install pipeline-atlas \
-oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.10 \
+oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.11 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/kubernetes.yaml \
   -f pipeline-atlas-private-values.yaml
 
 # OpenShift native Route
 helm upgrade --install pipeline-atlas \
-oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.10 \
+oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.11 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/openshift-simple.yaml
 
 # kind: keep the default ClusterIP and use port-forward
 helm upgrade --install pipeline-atlas \
-oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.10 \
+oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.11 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/kind.yaml \
   -f pipeline-atlas-private-values.yaml
 
 # Istio path routing at /pipeline-atlas
 helm upgrade --install pipeline-atlas \
-oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.10 \
+oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.11 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/istio.yaml \
   -f pipeline-atlas-private-values.yaml
@@ -423,10 +428,10 @@ OCI chart directly:
 
 ```sh
 helm registry login registry-1.docker.io -u mohankrishna999
-helm show values oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.10
+helm show values oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.11
 helm upgrade --install pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.10 \
+  --version 0.0.11 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/istio.yaml
 ```
@@ -459,7 +464,7 @@ The chart is available from the registered OCI path as well:
 ```sh
 helm upgrade --install pipeline-atlas \
   oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.10 \
+  --version 0.0.11 \
   --namespace pipeline-atlas --create-namespace
 ```
 

@@ -34,7 +34,7 @@
 
       <main class="main" id="overview">
         <header class="topbar"><div><p class="eyebrow">DELIVERY WORKSPACE</p><h1>Pipeline delivery workspace</h1></div><div class="top-actions"><button class="icon-button" title="Notifications">♧</button><div class="avatar" aria-hidden="true">PA</div></div></header>
-        <section class="hero-row"><div><p class="eyebrow accent">DELIVERY INTELLIGENCE</p><h2>See what ships next. Know what can wait.</h2><p class="hero-copy">A focused command center for pipelines, delivery risk, schedules, jobs, artifacts, and the signals behind every release.</p><div class="hero-meta"><span id="sync-state" class="sync-pill"><span class="pulse"></span>Waiting for sync</span><span id="sync-summary" class="hero-meta-text">Loading pipeline records</span></div></div><button id="simulate-event" class="primary-button">+ Simulate event</button></section>
+        <section class="hero-row"><div><p class="eyebrow accent">DELIVERY INTELLIGENCE</p><h2>See what ships next. Know what can wait.</h2><p class="hero-copy">A focused command center for pipelines, delivery risk, schedules, jobs, artifacts, and the signals behind every release.</p><div class="hero-meta"><span id="sync-state" class="sync-pill"><span class="pulse"></span>Waiting for sync</span><span id="sync-summary" class="hero-meta-text">Loading pipeline records</span></div><div id="risk-alerts-strip" class="risk-strip" aria-live="polite"></div></div><button id="simulate-event" class="primary-button">+ Simulate event</button></section>
 
         <section class="metric-grid" aria-label="Delivery metrics">
           <article class="metric-card"><div class="metric-top"><span>Success rate</span><span class="metric-icon green">↗</span></div><strong id="success-rate">—</strong><span class="metric-note good">Completed pipelines</span><div class="sparkline green-lines"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
@@ -55,7 +55,7 @@
             <div class="toolbar-actions"><button class="ghost-button" id="export-csv">Export CSV</button><button class="primary-button" id="start-pipeline">Start pipeline</button></div>
             <div id="notice" class="notice" role="status"></div>
             <div class="table-wrap"><table><thead><tr id="table-head"></tr></thead><tbody id="table-rows"></tbody></table></div>
-            <div class="table-footer"><span id="table-count">Showing —</span><span class="stream-status"><span class="pulse"></span>Updated live</span></div>
+            <div class="table-footer"><span id="table-count">Showing —</span><button class="ghost-button load-more" id="load-more-pipelines" hidden>Load more pipelines</button><span class="stream-status"><span class="pulse"></span>Updated live</span></div>
           </article>
           <aside class="panel insight-panel" id="controls"><div class="panel-heading"><div><h3>Decision trace</h3><p id="detail-subtitle">Select a pipeline to inspect its signal.</p></div><span class="trace-icon">✦</span></div><div id="detail-content"><div class="empty-trace"><div class="trace-orb">◈</div><p>Risk is not a black box.</p><span>Choose a pipeline to see the factors behind its recommendation.</span></div></div></aside>
         </section>
@@ -64,7 +64,7 @@
 
         <section class="bottom-grid" id="failures">
           <article class="panel"><div class="panel-heading"><div><h3>Repeat failure clusters</h3><p>Patterns worth fixing once, not retrying forever.</p></div><a href="#pipelines" class="text-link" data-view="pipelines">View pipelines →</a></div><div id="failure-clusters" class="cluster-list"></div></article>
-          <article class="panel controls-card"><div class="panel-heading"><div><h3>Delivery controls</h3><p>Guardrails currently in effect.</p></div><span class="shield">⌑</span></div><div class="control-row"><span><b>Critical CVE gate</b><small>Stops promotion on critical findings</small></span><span class="toggle on">●</span></div><div class="control-row"><span><b>Flaky test quarantine</b><small>Labels repeat offenders for review</small></span><span class="toggle on">●</span></div><div class="control-row"><span><b>Change-risk review</b><small>Required for high-risk releases</small></span><span class="toggle on">●</span></div></article>
+          <article class="panel controls-card"><div class="panel-heading"><div><h3>Delivery controls</h3><p id="controls-subtitle">Guardrails currently in effect.</p></div><span class="shield">⌑</span></div><div id="delivery-controls"><div class="control-row"><span><b>Loading controls</b><small>Reading the active promotion policy</small></span><span class="toggle">…</span></div></div></article>
         </section>
         <footer class="footer"><span>Pipeline Atlas · one view for every delivery system</span><span>Provider adapters · <a href="api/health">health</a></span></footer>
       </main>
