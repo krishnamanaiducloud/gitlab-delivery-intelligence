@@ -232,8 +232,10 @@ export class GitLabClient {
         status: pipeline.status ?? "unknown",
         durationSec: Math.round(pipeline.duration ?? 0),
         startedAt: pipeline.updated_at ?? pipeline.created_at,
+        updatedAt: pipeline.updated_at,
+        topics: projects[index]?.topics ?? [],
         changedFiles: 0,
-        failedTests: pipeline.status === "failed" ? 1 : 0,
+        failedTests: 0,
         flakyTests: 0,
         vulnerabilities: { critical: 0, high: 0 },
         deploys: 0,
@@ -241,7 +243,7 @@ export class GitLabClient {
         commit: shortSha(pipeline.sha),
         failureSignature: null,
         webUrl: pipeline.web_url,
-        risk: calculateRisk({ status: pipeline.status, failedTests: pipeline.status === "failed" ? 1 : 0, flakyTests: 0, vulnerabilities: { critical: 0, high: 0 }, durationSec: pipeline.duration ?? 0, changedFiles: 0 })
+        risk: calculateRisk({ status: pipeline.status, failedTests: 0, flakyTests: 0, vulnerabilities: { critical: 0, high: 0 }, durationSec: pipeline.duration ?? 0, changedFiles: 0 })
       }));
       const normalizedSchedules = asArray(schedules).map((schedule) => ({
         id: `gitlab-${projectId}-schedule-${schedule.id}`,

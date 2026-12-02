@@ -1,4 +1,4 @@
-import { buildDashboard, calculateRisk } from "./domain.js";
+import { buildDashboard, calculateRisk, normalizePipelineStatus } from "./domain.js";
 import { GitLabClient } from "./gitlab.js";
 
 const asArray = (value) => Array.isArray(value) ? value : [];
@@ -6,8 +6,7 @@ const shortSha = (value) => String(value ?? "").slice(0, 7);
 const safeName = (value, fallback = "unknown") => String(value ?? fallback);
 
 function githubStatus(run) {
-  if (run.status !== "completed") return run.status === "queued" || run.status === "waiting" ? "pending" : "running";
-  return run.conclusion === "success" ? "success" : run.conclusion === "cancelled" ? "canceled" : run.conclusion ?? "failed";
+  return normalizePipelineStatus(run.status === "completed" ? run.conclusion : run.status);
 }
 
 export class GitHubClient {
@@ -109,10 +108,13 @@ export class GitHubClient {
           project: projectName,
           branch: run.head_branch ?? "",
           status,
+          source: run.event,
+          topics: projects[index]?.topics ?? [],
           durationSec: run.run_started_at && run.updated_at ? Math.max(0, Math.round((new Date(run.updated_at) - new Date(run.run_started_at)) / 1000)) : 0,
           startedAt: run.run_started_at ?? run.updated_at,
+          updatedAt: run.updated_at,
           changedFiles: 0,
-          failedTests: status === "failed" ? 1 : 0,
+          failedTests: 0,
           flakyTests: 0,
           vulnerabilities: { critical: 0, high: 0 },
           deploys: 0,
@@ -121,7 +123,7 @@ export class GitHubClient {
           failureSignature: status === "failed" ? `${run.name ?? "workflow"} / ${run.conclusion ?? "failed"}` : null,
           webUrl: run.html_url,
           workflow: run.name,
-          risk: calculateRisk({ status, failedTests: status === "failed" ? 1 : 0, flakyTests: 0, vulnerabilities: { critical: 0, high: 0 }, durationSec: 0, changedFiles: 0 })
+          risk: calculateRisk({ status, failedTests: 0, flakyTests: 0, vulnerabilities: { critical: 0, high: 0 }, durationSec: 0, changedFiles: 0 })
         };
         return pipeline;
       });
@@ -221,9 +223,8 @@ function jenkinsJobPath(name) {
 
 function jenkinsStatus(build) {
   if (build.building) return "running";
-  if (build.result === "SUCCESS") return "success";
-  if (build.result === "ABORTED") return "canceled";
-  return String(build.result ?? "pending").toLowerCase();
+  if (build.result === "NOT_BUILT") return "skipped";
+  return normalizePipelineStatus(build.result ?? "pending");
 }
 
 export class JenkinsClient {
@@ -316,7 +317,7 @@ export class JenkinsClient {
           durationSec: Math.round((build.duration ?? 0) / 1000),
           startedAt: build.timestamp ? new Date(build.timestamp).toISOString() : null,
           changedFiles: 0,
-          failedTests: status === "failure" || status === "failed" ? 1 : 0,
+          failedTests: 0,
           flakyTests: 0,
           vulnerabilities: { critical: 0, high: 0 },
           deploys: 0,
@@ -324,7 +325,7 @@ export class JenkinsClient {
           commit: "unknown",
           failureSignature: status === "failure" || status === "failed" ? `${projectName} / build-${build.number}` : null,
           webUrl: build.url ?? project.url,
-          risk: calculateRisk({ status, failedTests: status === "failure" || status === "failed" ? 1 : 0, flakyTests: 0, vulnerabilities: { critical: 0, high: 0 }, durationSec: Math.round((build.duration ?? 0) / 1000), changedFiles: 0 })
+          risk: calculateRisk({ status, failedTests: 0, flakyTests: 0, vulnerabilities: { critical: 0, high: 0 }, durationSec: Math.round((build.duration ?? 0) / 1000), changedFiles: 0 })
         });
         jobs.push({ id: `${id}-job`, provider: this.provider, providerLabel: "Jenkins", jobId: build.number, projectId, project: projectName, name: projectName, stage: "pipeline", status, durationSec: Math.round((build.duration ?? 0) / 1000), runner: "Jenkins agent", artifacts: asArray(build.artifacts).length, startedAt: build.timestamp ? new Date(build.timestamp).toISOString() : null, webUrl: build.url ?? project.url });
         artifacts.push(...asArray(build.artifacts).map((artifact) => ({

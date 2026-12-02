@@ -8,8 +8,8 @@ Artifact Hub lists this OCI chart, while Docker Hub stores the chart package:
 ```text
 Artifact Hub: https://artifacthub.io/packages/helm/pipeline-atlas-helm/pipeline-atlas-helm
 Chart:        oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm
-Version:      0.0.12
-Image:        docker.io/mohankrishna999/pipeline-atlas:0.0.12
+Version:      0.0.13
+Image:        docker.io/mohankrishna999/pipeline-atlas:0.0.13
 ```
 
 ## Install from Artifact Hub / OCI
@@ -22,7 +22,7 @@ helm registry login registry-1.docker.io -u mohankrishna999
 
 helm upgrade --install pipeline-atlas \
   oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.12 \
+  --version 0.0.13 \
   --namespace pipeline-atlas --create-namespace
 ```
 
@@ -42,14 +42,14 @@ Route host and provider Secret values:
 
 ```bash
 helm pull oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.12 --untar
+  --version 0.0.13 --untar
 
 cp pipeline-atlas-helm/profiles/openshift-simple.yaml pipeline-atlas-values.yaml
 # Edit route.host and secret.stringData in pipeline-atlas-values.yaml.
 
 helm upgrade --install pipeline-atlas \
   oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.12 \
+  --version 0.0.13 \
   --namespace pipeline-atlas --create-namespace \
   -f pipeline-atlas-values.yaml
 ```
@@ -80,7 +80,7 @@ Pull the chart to obtain the profile files:
 
 ```bash
 helm pull oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.12 --untar
+  --version 0.0.13 --untar
 cp pipeline-atlas-helm/profiles/private-values.example.yaml \
   pipeline-atlas-private-values.yaml
 # Edit the relevant host and secret.stringData values.
@@ -92,7 +92,7 @@ Use one profile with the same OCI command:
 export CHART_REF=oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm
 
 # Standard Kubernetes
-helm upgrade --install pipeline-atlas "$CHART_REF" --version 0.0.12 \
+helm upgrade --install pipeline-atlas "$CHART_REF" --version 0.0.13 \
   -n pipeline-atlas --create-namespace \
   -f pipeline-atlas-helm/profiles/kubernetes.yaml \
   -f pipeline-atlas-private-values.yaml
@@ -121,17 +121,26 @@ Other systems can send normalized events to `/api/ingest/<provider>` using
 ```bash
 helm show values \
   oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.12
+  --version 0.0.13
 
 helm template pipeline-atlas \
   oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.12 -n pipeline-atlas \
+  --version 0.0.13 -n pipeline-atlas \
   -f pipeline-atlas-private-values.yaml
 ```
 
 The production and debug images are published as:
 
 ```text
-docker.io/mohankrishna999/pipeline-atlas:0.0.12
-docker.io/mohankrishna999/pipeline-atlas:0.0.12-debug
+docker.io/mohankrishna999/pipeline-atlas:0.0.13
+docker.io/mohankrishna999/pipeline-atlas:0.0.13-debug
 ```
+
+### Dashboard metrics
+
+Pipeline Atlas calculates CI success and failure rates from runs with a
+definitive pass or fail outcome. The dashboard displays both counts. Click a
+metric card to see its records and use **Load 100 more** for the next page.
+Production change failure requires explicit production deployment outcomes
+from the [canonical ingestion API](https://github.com/krishnamanaiducloud/pipeline-atlas#dashboard-metrics-and-filtering).
+Policy block details are available in the decision trace.

@@ -126,8 +126,46 @@ Set `DELIVERY_INGEST_SECRET` to require the header. Events are normalized into t
 same pipeline, project, branch, job, and artifact model as the built-in adapters.
 Use an `Idempotency-Key` header or `eventId` field for replay-safe delivery; keys
 are retained for 24 hours and duplicate deliveries are acknowledged without
-creating a second record. The default store is bounded in-memory ingestion; use a
-queue or database in a multi-replica production deployment for durable event history.
+creating a second record. Send a new event ID when updating a run or its
+deployment outcomes. Include `pipeline.updatedAt` in timestamped updates so
+older events can be discarded. Each accepted update replaces the run record.
+The default store is bounded and in memory. Durable event history across replicas
+requires a shared ingestion store.
+
+### Dashboard metrics and filtering
+
+The headline cards summarize the synchronized workspace, including records on
+later pages and subject to each provider's history and collection limits. Click
+a card to see its matching records. Search, filters, and sorting apply before the
+server paginates the results. Each click on **Load 100 more** adds up to 100
+matching rows. **Refresh** starts a new snapshot with the current filters.
+The server retains up to three recent pipeline snapshots per replica. If a
+snapshot is unavailable during paging, refresh to continue from the latest data.
+
+- **CI success rate** is successful runs divided by successful plus failed runs.
+  **CI failure rate** uses failed runs over the same denominator. The cards show
+  both counts and display `N/A` when there are no pass/fail outcomes. Canceled,
+  skipped, neutral, unstable, in-progress, and unknown outcomes are excluded.
+- **Production change failure** is production deployments requiring immediate
+  remediation divided by recorded production deployments. It displays `N/A`
+  until the deployment outcomes are available. The drill-down shows the
+  associated pipeline runs and individual deployment evidence in **Details**.
+- **Policy blocks** counts runs that trigger Atlas policy. The decision trace
+  shows which rules triggered. Enforcing those decisions in CI/CD requires wiring
+  the Atlas policy decision into the deployment gate.
+
+To report deployment outcomes from a release or incident system, include this
+field in the canonical `pipeline` object. Reuse each deployment ID for updates.
+Set `failed` to `true` for a rollout requiring immediate remediation or to
+`false` for a confirmed healthy rollout. Omit it while the outcome is pending.
+
+```json
+{
+  "productionDeployments": [
+    { "id": "prod-release-901", "deployedAt": "2026-12-01T16:20:00Z", "failed": true }
+  ]
+}
+```
 
 ## Run with Docker
 
@@ -154,8 +192,8 @@ The repository provides two explicit image contracts:
 Published images:
 
 ```text
-docker.io/mohankrishna999/pipeline-atlas:0.0.12
-docker.io/mohankrishna999/pipeline-atlas:0.0.12-debug
+docker.io/mohankrishna999/pipeline-atlas:0.0.13
+docker.io/mohankrishna999/pipeline-atlas:0.0.13-debug
 ```
 
 Both variants were tested with Trivy (zero findings) and Grype with `--only-fixed`
@@ -170,7 +208,7 @@ manifests. Render the exact YAML for manual review or `kubectl`/`oc` application
 ```sh
 helm template pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.12 \
+  --version 0.0.13 \
   --namespace pipeline-atlas \
   -f deploy/helm/pipeline-atlas/profiles/kubernetes.yaml \
   > pipeline-atlas-rendered.yaml
@@ -226,7 +264,7 @@ Install a profile and the private values together:
 ```sh
 helm upgrade --install pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.12 \
+  --version 0.0.13 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/kubernetes.yaml \
   -f pipeline-atlas-private-values.yaml
@@ -291,14 +329,14 @@ View the defaults from the published OCI chart:
 ```sh
 helm show values \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.12
+  --version 0.0.13
 ```
 
 Download the chart, templates, and profile files locally:
 
 ```sh
 helm pull oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.12 --untar --untardir ./vendor
+  --version 0.0.13 --untar --untardir ./vendor
 ```
 
 Inspect values and rendered manifests from an installed release:
@@ -315,7 +353,7 @@ them over the chart defaults:
 ```sh
 helm upgrade pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.12 \
+  --version 0.0.13 \
   --namespace pipeline-atlas \
   -f deploy/helm/pipeline-atlas/profiles/openshift.yaml \
   -f pipeline-atlas-private-values.yaml
@@ -334,7 +372,7 @@ non-root, read-only deployment and has an opt-in OpenShift Route:
 ```sh
 helm upgrade --install pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.12 \
+  --version 0.0.13 \
   --namespace pipeline-atlas \
   --create-namespace
 ```
@@ -359,7 +397,7 @@ cp deploy/helm/pipeline-atlas/profiles/openshift-simple.yaml pipeline-atlas-valu
 
 helm upgrade --install pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.12 \
+  --version 0.0.13 \
   --namespace pipeline-atlas --create-namespace \
   -f pipeline-atlas-values.yaml
 ```
@@ -378,27 +416,27 @@ cluster profile. The namespace is supplied with `--namespace`.
 ```sh
 # Standard Kubernetes / Rancher / EKS / k3s
 helm upgrade --install pipeline-atlas \
-oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.12 \
+oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.13 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/kubernetes.yaml \
   -f pipeline-atlas-private-values.yaml
 
 # OpenShift native Route
 helm upgrade --install pipeline-atlas \
-oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.12 \
+oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.13 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/openshift-simple.yaml
 
 # kind: keep the default ClusterIP and use port-forward
 helm upgrade --install pipeline-atlas \
-oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.12 \
+oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.13 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/kind.yaml \
   -f pipeline-atlas-private-values.yaml
 
 # Istio path routing at /pipeline-atlas
 helm upgrade --install pipeline-atlas \
-oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.12 \
+oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.13 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/istio.yaml \
   -f pipeline-atlas-private-values.yaml
@@ -428,10 +466,10 @@ OCI chart directly:
 
 ```sh
 helm registry login registry-1.docker.io -u mohankrishna999
-helm show values oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.12
+helm show values oci://docker.io/mohankrishna999/pipeline-atlas-helm --version 0.0.13
 helm upgrade --install pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.12 \
+  --version 0.0.13 \
   --namespace pipeline-atlas --create-namespace \
   -f deploy/helm/pipeline-atlas/profiles/istio.yaml
 ```
@@ -464,7 +502,7 @@ The chart is available from the registered OCI path as well:
 ```sh
 helm upgrade --install pipeline-atlas \
   oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.12 \
+  --version 0.0.13 \
   --namespace pipeline-atlas --create-namespace
 ```
 

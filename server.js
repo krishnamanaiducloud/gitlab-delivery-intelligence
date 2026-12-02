@@ -1,4 +1,5 @@
 import http from "node:http";
+import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,6 +7,7 @@ import packageJson from "./package.json" with { type: "json" };
 import { buildDemoWorkspace, buildDashboard, createSimulatedPipeline, demoPipelines } from "./src/domain.js";
 import { createConfiguredProviders, mergeWorkspaces } from "./src/providers.js";
 import { normalizeCanonicalEvent, validateCanonicalEvent } from "./src/ingest.js";
+import { queryPipelines } from "./src/pipeline-query.js";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const publicRoot = path.join(root, "public");
@@ -27,6 +29,8 @@ let pipelines = [...demoPipelines];
 let sequence = 1900;
 let ingestedWorkspaces = [];
 const ingestionKeys = new Map();
+const pipelineSnapshots = new Map();
+const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("base64url");
 
 const contentTypes = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml" };
 
@@ -62,10 +66,27 @@ function readBody(request) {
 }
 
 function pageOf(items, url, defaultLimit = 100) {
-  const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") ?? defaultLimit) || defaultLimit));
-  const page = Math.max(1, Number(url.searchParams.get("page") ?? 1) || 1);
+  const positiveInteger = (key, fallback) => {
+    const value = Number(url.searchParams.get(key));
+    return Number.isSafeInteger(value) && value > 0 ? value : fallback;
+  };
+  const limit = Math.min(100, positiveInteger("limit", defaultLimit));
+  const page = positiveInteger("page", 1);
   const start = (page - 1) * limit;
   return { items: items.slice(start, start + limit), total: items.length, page, limit, hasNext: start + limit < items.length };
+}
+
+function rememberPipelineSnapshot(workspace) {
+  const rows = workspace.dashboard.pipelines;
+  const id = workspace.pipelineSnapshot;
+  pipelineSnapshots.delete(id);
+  pipelineSnapshots.set(id, rows);
+  if (pipelineSnapshots.size > 3) pipelineSnapshots.delete(pipelineSnapshots.keys().next().value);
+}
+
+function pipelinePage(rows, url, snapshot) {
+  const matches = queryPipelines(rows, url.searchParams);
+  return matches && { ...pageOf(matches, url), snapshot };
 }
 
 function applyGovernance(workspace) {
@@ -73,6 +94,8 @@ function applyGovernance(workspace) {
   const ownerFor = (item) => ownershipMap[item.project] ?? ownershipMap[item.path] ?? ownershipMap[item.name] ?? item.owner;
   workspace.projects = (workspace.projects ?? []).map((project) => ({ ...project, owner: ownerFor(project) }));
   workspace.dashboard.pipelines = workspace.dashboard.pipelines.map((pipeline) => ({ ...pipeline, owner: ownerFor(pipeline) }));
+  workspace.pipelineSnapshot = digest([...workspace.dashboard.pipelines].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  rememberPipelineSnapshot(workspace);
   return workspace;
 }
 
@@ -112,7 +135,7 @@ function startWorkspaceRefresh() {
         return value;
   })();
   workspaceRefresh = refresh.finally(() => { workspaceRefresh = null; });
-  return refresh;
+  return workspaceRefresh;
 }
 
 async function getWorkspace() {
@@ -158,7 +181,7 @@ async function handleApi(request, response, url) {
       `pipeline_atlas_pipelines_active ${metrics.active}`,
       "# HELP pipeline_atlas_pipeline_success_rate_percent Completed pipeline success rate.",
       "# TYPE pipeline_atlas_pipeline_success_rate_percent gauge",
-      `pipeline_atlas_pipeline_success_rate_percent ${metrics.successRate}`,
+      `pipeline_atlas_pipeline_success_rate_percent ${metrics.successRate ?? "NaN"}`,
       "# HELP pipeline_atlas_risk_alerts Number of high-risk pipelines.",
       "# TYPE pipeline_atlas_risk_alerts gauge",
       `pipeline_atlas_risk_alerts ${metrics.riskAlerts}`,
@@ -175,11 +198,15 @@ async function handleApi(request, response, url) {
     if (validationError) return writeJson(response, 400, { error: validationError });
     const workspace = normalizeCanonicalEvent(ingestMatch[1], body);
     const pipelineKey = workspace.dashboard.pipelines[0].id;
-    const idempotencyKey = String(request.headers["idempotency-key"] ?? body.eventId ?? body.idempotencyKey ?? pipelineKey);
+    const idempotencyKey = String(request.headers["idempotency-key"] ?? body.eventId ?? body.idempotencyKey ?? digest(body));
     const now = Date.now();
     for (const [key, timestamp] of ingestionKeys) if (now - timestamp > 86_400_000) ingestionKeys.delete(key);
     if (ingestionKeys.has(`${ingestMatch[1]}:${idempotencyKey}`)) return writeJson(response, 200, { accepted: false, duplicate: true, provider: workspace.dashboard.pipelines[0].provider, pipelineId: pipelineKey });
     ingestionKeys.set(`${ingestMatch[1]}:${idempotencyKey}`, now);
+    const current = ingestedWorkspaces.find((item) => item.dashboard.pipelines[0].id === pipelineKey)?.dashboard.pipelines[0];
+    if (Date.parse(current?.updatedAt) > Date.parse(workspace.dashboard.pipelines[0].updatedAt)) {
+      return writeJson(response, 200, { accepted: false, stale: true, provider: current.provider, pipelineId: pipelineKey });
+    }
     ingestedWorkspaces = [workspace, ...ingestedWorkspaces.filter((item) => item.dashboard?.pipelines?.[0]?.id !== pipelineKey)].slice(0, 500);
     workspaceCache = null;
     return writeJson(response, 202, { accepted: true, duplicate: false, provider: workspace.dashboard.pipelines[0].provider, pipelineId: pipelineKey });
@@ -199,10 +226,27 @@ async function handleApi(request, response, url) {
   }
   if (request.method === "GET" && ["/api/workspace", "/api/dashboard", "/api/summary", "/api/providers/status", "/api/failure-clusters", "/api/groups", "/api/latest-pipelines", "/api/pipelines", "/api/projects", "/api/schedules", "/api/branches", "/api/jobs", "/api/artifacts"].includes(url.pathname)) {
     try {
+      const pagedPipelines = url.pathname === "/api/pipelines" && ["snapshot", "page", "limit", "metric", "search", "sort", "status", "group", "branch", "trigger", "topic", "failedJob"].some((key) => url.searchParams.has(key));
+      const requestedSnapshot = pagedPipelines ? url.searchParams.get("snapshot") : null;
+      const retained = requestedSnapshot && pipelineSnapshots.get(requestedSnapshot);
+      if (retained) {
+        const page = pipelinePage(retained, url, requestedSnapshot);
+        return page ? writeJson(response, 200, page) : writeJson(response, 400, { error: "Unknown pipeline metric filter" });
+      }
       const workspace = await getWorkspace();
       if (url.pathname === "/api/workspace") return writeJson(response, 200, workspace);
       if (url.pathname === "/api/dashboard") return writeJson(response, 200, workspace.dashboard);
-      if (url.pathname === "/api/summary") return writeJson(response, 200, { metrics: workspace.dashboard.metrics, deploymentTimeline: workspace.dashboard.deploymentTimeline, failureClusters: workspace.dashboard.failureClusters, generatedAt: workspace.dashboard.generatedAt, providerErrors: workspace.providerErrors ?? [], ...deliverySummary(workspace) });
+      if (url.pathname === "/api/summary") {
+        const pipelineSnapshot = workspace.pipelineSnapshot;
+        const firstPage = url.searchParams.has("includePipelines") ? pipelinePage(workspace.dashboard.pipelines, url, pipelineSnapshot) : undefined;
+        if (firstPage === null) return writeJson(response, 400, { error: "Unknown pipeline metric filter" });
+        return writeJson(response, 200, { metrics: workspace.dashboard.metrics, deploymentTimeline: workspace.dashboard.deploymentTimeline, failureClusters: workspace.dashboard.failureClusters, generatedAt: workspace.dashboard.generatedAt, providerErrors: workspace.providerErrors ?? [], pipelineSnapshot, firstPage, ...deliverySummary(workspace) });
+      }
+      if (pagedPipelines) {
+        if (requestedSnapshot && requestedSnapshot !== workspace.pipelineSnapshot) return writeJson(response, 409, { error: "Pipeline data changed. Use Refresh to start from the latest snapshot." });
+        const page = pipelinePage(workspace.dashboard.pipelines, url, workspace.pipelineSnapshot);
+        return page ? writeJson(response, 200, page) : writeJson(response, 400, { error: "Unknown pipeline metric filter" });
+      }
       if (url.pathname === "/api/providers/status") return writeJson(response, 200, { providers: workspace.providers ?? [], providerErrors: workspace.providerErrors ?? [], projects: workspace.projects.length, pipelines: workspace.dashboard.pipelines.length, generatedAt: workspace.dashboard.generatedAt });
       if (url.pathname === "/api/failure-clusters") return writeJson(response, 200, workspace.dashboard.failureClusters);
       const key = url.pathname.slice("/api/".length);
@@ -283,5 +327,5 @@ const server = http.createServer(async (request, response) => {
   }
 });
 
-server.listen(port, "0.0.0.0", () => log("info", "server_started", { port, version, mode: remoteEnabled ? "providers" : "demo", providers: providers.map((provider) => provider.provider), basePath: routeBasePath || "/" }));
+server.listen(port, "0.0.0.0", () => log("info", "server_started", { port: server.address().port, version, mode: remoteEnabled ? "providers" : "demo", providers: providers.map((provider) => provider.provider), basePath: routeBasePath || "/" }));
 process.on("SIGTERM", () => server.close(() => process.exit(0)));

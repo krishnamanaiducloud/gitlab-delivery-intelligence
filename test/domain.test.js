@@ -48,3 +48,34 @@ test("dashboard summary stays correct at a 301-pipeline workspace size", () => {
   assert.ok(dashboard.metrics.riskAlerts > 0);
   assert.ok(dashboard.metrics.policyBlocked > 0);
 });
+
+test("CI rates use decisive outcomes and the median ignores missing durations", () => {
+  const outcomes = ["success", "FAILURE", "canceled", "queued", "unknown", "skipped"];
+  const dashboard = buildDashboard(outcomes.map((status, index) => ({
+    ...demoPipelines[0],
+    id: String(index),
+    status,
+    durationSec: [10, 20, 0, 99, 99, 0][index]
+  })));
+  assert.equal(dashboard.metrics.total, 6);
+  assert.equal(dashboard.metrics.active, 1);
+  assert.equal(dashboard.metrics.decisive, 2);
+  assert.equal(dashboard.metrics.successRate, 50);
+  assert.equal(dashboard.metrics.pipelineFailureRate, 50);
+  assert.equal(dashboard.metrics.medianDurationSec, 15);
+  assert.equal(dashboard.metrics.dora.changeFailureRate, null);
+});
+
+test("change failure uses unique production deployment outcomes", () => {
+  const initial = { id: "release-1", deployedAt: "2026-12-01T00:00:00Z", failed: true };
+  const second = { ...initial, id: "release-2", failed: false };
+  const row = { ...demoPipelines[0], productionDeployments: [initial, second] };
+  const duplicate = { ...row, id: "duplicate", productionDeployments: [initial] };
+  const measured = buildDashboard([row, duplicate]).metrics.dora;
+  assert.equal(measured.deploymentFrequency, 2);
+  assert.equal(measured.changeFailures, 1);
+  assert.equal(measured.changeFailureRate, 50);
+  const partial = buildDashboard([{ ...row, productionDeployments: [initial, { ...second, failed: undefined }] }]).metrics.dora;
+  assert.equal(partial.knownOutcomes, 1);
+  assert.equal(partial.changeFailureRate, null);
+});

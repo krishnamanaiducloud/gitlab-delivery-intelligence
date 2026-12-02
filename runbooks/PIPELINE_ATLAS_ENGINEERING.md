@@ -23,7 +23,8 @@ adapters, the dashboard UI, Helm, or release artifacts.
 | Provider adapters | `src/gitlab.js`, `src/providers.js`, `src/ingest.js` |
 | Risk and dashboard metrics | `src/domain.js` |
 | HTTP API and logging | `server.js` |
-| Browser state and rendering | `public/app.js`, `public/index.html`, `public/styles.css`, `public/modern.css` |
+| Browser state and rendering | `public/app.js`, `public/index.html`, `public/modern.css` |
+| Pipeline metrics and paging | `src/domain.js`, `src/pipeline-query.js`, `test/dashboard-http.test.js` |
 | Provider and domain tests | `test/` |
 | Helm chart | `deploy/helm/pipeline-atlas/` |
 | Release docs | `README.md`, `docs/kubernetes.md`, chart `README.md` |

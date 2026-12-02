@@ -2,13 +2,35 @@ const state = { workspace: null, config: null, view: "overview", search: "", sta
 const $ = (id) => document.getElementById(id);
 const basePath = document.querySelector('meta[name="base-path"]')?.content ?? "";
 const apiUrl = (path) => `${basePath}${path}`;
+const isPipelineView = () => ["overview", "pipelines"].includes(state.view);
+const pipelineFilters = ["search", "status", "group", "branch", "trigger", "topic", "failedJob"];
+const filterFields = { search: "search", status: "status-filter", group: "group-filter", branch: "branch-filter", trigger: "trigger-filter", topic: "topic-filter", failedJob: "failed-job-filter" };
+const metricLabels = { success: "successful CI runs", running: "active CI runs", failed: "failed CI runs", risk: "high-risk pipelines", blocked: "policy-blocked pipelines", deployments: "deployment runs", "change-failed": "pipelines with failed production deployments" };
+let pipelineRequest = null;
+let workspaceRequest = null;
+let filterTimer;
+let pipelineQueryDirty = false;
+let browseRevision = 0;
+
+function pipelineParams(page = 1) {
+  const params = new URLSearchParams({ page, limit: 100, metric: state.metricFilter, sort: state.sortKey, direction: state.sortDirection });
+  for (const filter of pipelineFilters) if (state[filter] && state[filter] !== "all") params.set(filter, state[filter]);
+  return params;
+}
+
+function resetFilters() {
+  for (const filter of pipelineFilters) {
+    state[filter] = filter === "status" ? "all" : "";
+    $(filterFields[filter]).value = state[filter];
+  }
+}
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[character]));
 }
 
 function formatDuration(seconds) {
-  const value = Number(seconds ?? 0);
+  const value = Math.round(Number(seconds ?? 0));
   return value < 60 ? `${value}s` : `${Math.floor(value / 60)}m ${value % 60}s`;
 }
 
@@ -58,6 +80,7 @@ function currentRows() {
   if (!state.workspace) return [];
   const definition = viewDefinitions[state.view];
   const rows = definition ? collectionForView(state.workspace, definition.key) : collectionForView(state.workspace, "pipelines");
+  if (isPipelineView()) return rows;
   const query = state.search.trim().toLowerCase();
   return [...rows].filter((row) => {
     const text = Object.values(row).join(" ").toLowerCase();
@@ -67,9 +90,8 @@ function currentRows() {
     const triggerMatch = !state.trigger || String(row.source ?? row.cron ?? "").toLowerCase().includes(state.trigger.toLowerCase());
     const topicMatch = !state.topic || (Array.isArray(row.topics) && row.topics.join(" ").toLowerCase().includes(state.topic.toLowerCase()));
     const failedJobMatch = !state.failedJob || (row.failedJobs ?? []).some((job) => `${job.name} ${job.status}`.toLowerCase().includes(state.failedJob.toLowerCase()));
-    const metricMatch = !state.metricFilter || (state.metricFilter === "success" && row.status === "success") || (state.metricFilter === "running" && row.status === "running") || (state.metricFilter === "failed" && ["failed", "canceled"].includes(row.status)) || (state.metricFilter === "risk" && row.risk?.level === "high") || (state.metricFilter === "blocked" && row.policy?.allowed === false) || (state.metricFilter === "deployments" && Number(row.deploys ?? 0) > 0);
     const favoriteMatch = state.view !== "favorites" || state.favorites.has(String(row.id));
-    return statusMatch && groupMatch && branchMatch && triggerMatch && topicMatch && failedJobMatch && metricMatch && favoriteMatch && (!query || text.includes(query));
+    return statusMatch && groupMatch && branchMatch && triggerMatch && topicMatch && failedJobMatch && favoriteMatch && (!query || text.includes(query));
   }).sort((a, b) => {
     const left = a[state.sortKey] ?? "";
     const right = b[state.sortKey] ?? "";
@@ -79,23 +101,26 @@ function currentRows() {
 }
 
 function renderMetrics(metrics) {
-  const completed = Number(metrics.completed ?? 0);
-  const successRate = Number.isFinite(Number(metrics.successRate)) && completed > 0 ? `${metrics.successRate}%` : "N/A";
+  const percent = (value) => Number.isFinite(value) ? `${value}%` : "N/A";
   const active = Number(metrics.active ?? 0);
   const riskAlerts = Number(metrics.riskAlerts ?? 0);
   const medianDuration = Number(metrics.medianDurationSec ?? 0);
-  $("success-rate").textContent = successRate;
+  $("success-rate").textContent = percent(metrics.successRate);
+  $("success-rate-note").textContent = `${metrics.successful} of ${metrics.decisive} pass/fail CI runs`;
+  $("pipeline-failure-rate").textContent = percent(metrics.pipelineFailureRate);
+  $("pipeline-failure-note").textContent = `${metrics.failed} of ${metrics.decisive} pass/fail CI runs`;
   $("active-count").textContent = String(active);
   $("risk-count").textContent = String(riskAlerts);
   $("median-cycle").textContent = medianDuration > 0 ? formatDuration(medianDuration) : "N/A";
   $("nav-alert-count").textContent = String(riskAlerts);
-  $("active-progress").style.width = `${Math.min(100, Math.max(0, active * 23))}%`;
-  $("risk-progress").style.width = `${Math.min(100, riskAlerts * 22)}%`;
   const dora = metrics.dora ?? {};
-  if ($("dora-deployments")) $("dora-deployments").textContent = dora.deploymentFrequency ?? 0;
-  if ($("dora-failure-rate")) $("dora-failure-rate").textContent = `${dora.changeFailureRate ?? 0}%`;
+  $("dora-deployments").textContent = metrics.deployedPipelines;
+  $("dora-failure-rate").textContent = percent(dora.changeFailureRate);
+  $("dora-failure-note").textContent = dora.deploymentFrequency === 0
+    ? "No production deployment evidence"
+    : `${dora.changeFailures} required intervention · ${dora.knownOutcomes}/${dora.deploymentFrequency} outcomes known`;
   if ($("policy-blocked")) $("policy-blocked").textContent = metrics.policyBlocked ?? 0;
-  if ($("sync-summary")) $("sync-summary").textContent = `${completed + active} pipeline${completed + active === 1 ? "" : "s"} synchronized`;
+  if ($("sync-summary")) $("sync-summary").textContent = `${metrics.total} pipeline${metrics.total === 1 ? "" : "s"} synchronized`;
 }
 
 function renderRiskAlerts() {
@@ -103,7 +128,7 @@ function renderRiskAlerts() {
   if (!target) return;
   target.innerHTML = state.riskAlerts.length
     ? state.riskAlerts.slice(0, 3).map((pipeline) => `<button class="risk-alert-card" data-risk-id="${escapeHtml(pipeline.id)}"><span class="risk-alert-score">${escapeHtml(pipeline.risk?.score ?? 0)}</span><span><b>${escapeHtml(pipeline.project)}</b><small>${escapeHtml(pipeline.risk?.reasons?.[0] ?? "High delivery risk")}</small></span><span class="risk-alert-arrow">→</span></button>`).join("")
-    : `<div class="risk-clear"><span>✓</span><span><b>No high-risk pipelines</b><small>All visible promotion decisions are within policy.</small></span></div>`;
+    : `<div class="risk-clear"><span>✓</span><b>No high-risk pipelines in this snapshot</b></div>`;
 }
 
 function renderDeliveryControls() {
@@ -145,39 +170,47 @@ function renderTable() {
   const allRows = collectionForView(state.workspace, definition.key);
   const totalRows = state.pagination[definition.key]?.total ?? allRows.length;
   $("table-title").textContent = definition.label;
-  const metricLabels = { success: "successful pipelines", running: "active pipelines", failed: "failed or canceled pipelines", risk: "high-risk pipelines", blocked: "policy-blocked pipelines", deployments: "deployed pipelines" };
-  $("table-subtitle").textContent = `${rows.length} visible of ${totalRows} total${state.metricFilter ? ` · Filtered to ${metricLabels[state.metricFilter]}` : ""}`;
+  $("clear-metric").hidden = !state.metricFilter;
+  const loading = isPipelineView() && Boolean(pipelineRequest || filterTimer);
+  $("table-subtitle").textContent = state.metricFilter ? `Showing ${metricLabels[state.metricFilter]}` : isPipelineView() ? "Synchronized pipeline runs" : definition.label;
+  $("table-rows").setAttribute("aria-busy", String(loading));
   $("table-head").innerHTML = definition.columns.map((key) => `<th><button class="sort-button" data-sort="${key}">${columnLabels[key]} ${state.sortKey === key ? (state.sortDirection === "asc" ? "↑" : "↓") : "↕"}</button></th>`).join("") + "<th>Actions</th>";
   $("table-rows").innerHTML = rows.length ? rows.map((row) => {
     const writeVisible = !state.config?.hideWriteActions;
     const action = state.view === "projects" || state.view === "favorites" ? `<button class="row-action" data-action="favorite">${state.favorites.has(String(row.id)) ? "Unfavorite" : "Favorite"}</button>` : state.view === "pipelines" || state.view === "latest" ? `${writeVisible ? `<button class="row-action" data-action="retry">Retry</button><button class="row-action muted" data-action="cancel">Cancel</button>` : ""}<button class="row-action muted" data-action="pin">${state.pinned.has(String(row.pipelineId ?? row.id)) ? "Unpin" : "Pin"}</button>` : state.view === "schedules" ? (writeVisible ? `<button class="row-action" data-action="play">Run now</button>` : "") : "";
-    return `<tr data-row-id="${escapeHtml(row.id)}">${definition.columns.map((key) => `<td>${renderCell(row, key)}</td>`).join("")}<td class="actions">${action}</td></tr>`;
-  }).join("") : `<tr><td colspan="${definition.columns.length + 1}">No ${definition.label.toLowerCase()} match this view.</td></tr>`;
-  $("table-count").textContent = `Showing ${rows.length} of ${totalRows}`;
+    return `<tr data-row-id="${escapeHtml(row.id)}" class="${state.selected === row.id ? "selected" : ""}">${definition.columns.map((key) => `<td>${renderCell(row, key)}</td>`).join("")}<td class="actions">${action}${isPipelineView() ? '<button class="row-action muted" data-action="inspect">Details</button>' : ""}</td></tr>`;
+  }).join("") : `<tr><td colspan="${definition.columns.length + 1}">${loading ? "Loading pipelines…" : "No records match this view."}</td></tr>`;
+  $("table-count").textContent = loading && !rows.length ? "Loading…" : `Showing ${rows.length} of ${totalRows}${isPipelineView() ? " matching pipelines" : ""}`;
   const loadMore = $("load-more-pipelines");
   if (loadMore) {
     const page = state.pagination.pipelines;
-    loadMore.hidden = !page?.hasNext || !["overview", "pipelines"].includes(state.view);
-    loadMore.textContent = page?.hasNext ? `Load ${page.limit} more` : "All pipelines loaded";
+    loadMore.hidden = !page?.hasNext || !isPipelineView() || pipelineQueryDirty;
+    loadMore.disabled = loading || Boolean(workspaceRequest);
+    loadMore.textContent = loading ? "Loading…" : `Load ${Math.min(page?.limit ?? 0, Math.max(0, totalRows - rows.length))} more`;
   }
-  $("status-filter").innerHTML = `<option value="all">All statuses</option>${[...new Set(allRows.flatMap((row) => [row.status, row.pipelineStatus].filter(Boolean)))].map((status) => `<option value="${escapeHtml(status)}">${escapeHtml(status)}</option>`).join("")}`;
+  const statuses = isPipelineView() ? Object.keys(state.workspace.dashboard.metrics.statusCounts) : [...new Set(allRows.flatMap((row) => [row.status, row.pipelineStatus].filter(Boolean)))];
+  $("status-filter").innerHTML = `<option value="all">All statuses</option>${statuses.map((status) => `<option value="${escapeHtml(status)}">${escapeHtml(status)}</option>`).join("")}`;
   $("status-filter").value = state.status;
-  const statusCounts = [...new Set(rows.map((row) => row.status ?? row.pipelineStatus).filter(Boolean))].map((status) => [status, rows.filter((row) => (row.status ?? row.pipelineStatus) === status).length]);
-  $("status-tabs").innerHTML = `<button class="status-tab ${state.status === "all" ? "active" : ""}" data-status-tab="all">All <b>${rows.length}</b></button>${statusCounts.map(([status, count]) => `<button class="status-tab ${state.status === status ? "active" : ""}" data-status-tab="${escapeHtml(status)}">${escapeHtml(status)} <b>${count}</b></button>`).join("")}`;
+  const countBadges = isPipelineView() && !state.metricFilter && pipelineFilters.filter((key) => key !== "status").every((key) => !state[key]);
+  const counts = state.workspace.dashboard.metrics.statusCounts;
+  $("status-tabs").innerHTML = `<button class="status-tab ${state.status === "all" ? "active" : ""}" data-status-tab="all">All${countBadges ? ` <b>${state.workspace.dashboard.metrics.total}</b>` : ""}</button>${statuses.sort().map((status) => `<button class="status-tab ${state.status === status ? "active" : ""}" data-status-tab="${escapeHtml(status)}">${escapeHtml(status)}${countBadges ? ` <b>${counts[status]}</b>` : ""}</button>`).join("")}`;
   $("group-tabs").innerHTML = `<button class="status-tab ${!state.group ? "active" : ""}" data-group-tab="">All groups</button>${(state.workspace.groups ?? []).map((group) => `<button class="status-tab ${state.group === group.name ? "active" : ""}" data-group-tab="${escapeHtml(group.name)}">${escapeHtml(group.name)}</button>`).join("")}`;
 }
 
 function renderDetails() {
-  const row = state.workspace?.dashboard?.pipelines.find((item) => item.id === state.selected) ?? state.riskAlerts.find((item) => item.id === state.selected) ?? state.riskAlerts[0] ?? state.workspace?.dashboard?.pipelines.find((item) => item.risk?.level === "high") ?? state.workspace?.dashboard?.pipelines[0];
+  const row = state.workspace?.dashboard?.pipelines.find((item) => item.id === state.selected) ?? state.riskAlerts.find((item) => item.id === state.selected) ?? state.selectedRow ?? state.workspace?.dashboard?.pipelines[0] ?? state.riskAlerts[0];
   if (!row) {
-    $("detail-subtitle").textContent = "Select a pipeline to inspect its signal.";
-    $("detail-content").innerHTML = `<div class="empty-trace"><div class="trace-orb">◈</div><p>Risk is not a black box.</p><span>Choose a pipeline to see the factors behind its recommendation.</span></div>`;
+    $("detail-subtitle").textContent = "Select a pipeline to see its risk signals and policy decision.";
+    $("detail-content").textContent = "";
     return;
   }
   $("detail-subtitle").textContent = `${row.project} · ${row.branch}`;
   const policyReasons = row.policy?.reasons ?? [];
-  const reasons = [...row.risk.reasons, ...policyReasons.map((reason) => `Policy gate: ${reason}`)];
-  $("detail-content").innerHTML = `<div class="trace-detail"><div class="trace-score"><span>${row.risk.score} / 100</span><strong>${escapeHtml(row.risk.level)} risk</strong><small>${row.policy?.allowed === false ? "Promotion blocked by policy" : "Promotion currently allowed"}</small></div>${reasons.length ? reasons.map((reason) => `<div class="trace-line"><span class="trace-bullet"></span><div><b>${escapeHtml(reason)}</b><small>Contributes to the delivery decision</small></div></div>`).join("") : `<div class="trace-line"><span class="trace-bullet"></span><div><b>No elevated signals detected</b><small>Baseline controls are sufficient for this change</small></div></div>`}<div class="recommendation"><b>Recommendation</b><br />${escapeHtml(row.risk.recommendation)}</div></div>`;
+  const reasons = [...(row.risk?.reasons ?? []), ...policyReasons.map((reason) => `Policy gate: ${reason}`)];
+  const deployments = (row.productionDeployments ?? []).map((deployment) => `<div class="trace-line"><div><b>${escapeHtml(deployment.id)}</b><small>${escapeHtml(formatDate(deployment.deployedAt))} · ${deployment.failed === true ? "Required intervention" : deployment.failed === false ? "No intervention required" : "Outcome pending"}</small></div></div>`).join("");
+  const outcome = row.policy ? (row.policy.allowed ? "Passes Atlas policy" : "Blocked by Atlas policy") : "Policy decision unavailable";
+  $("detail-content").innerHTML = `<div class="trace-detail"><div class="trace-score"><span>${escapeHtml(row.risk?.score ?? "—")} / 100</span><strong>${escapeHtml(row.risk?.level ?? "unrated")} risk</strong><small>${outcome}</small></div>${reasons.map((reason) => `<div class="trace-line"><span class="trace-bullet"></span><b>${escapeHtml(reason)}</b></div>`).join("")}<p class="recommendation">${escapeHtml(row.risk?.recommendation)}</p></div>`;
+  if (deployments) $("detail-content").insertAdjacentHTML("beforeend", `<h4>Production deployments</h4>${deployments}`);
 }
 
 function renderClusters() {
@@ -194,7 +227,16 @@ function render() {
   renderDetails();
   renderClusters();
   renderTimeline();
-  document.querySelectorAll("[data-view]").forEach((item) => item.classList.toggle("active", item.dataset.view === state.view));
+  document.querySelectorAll(".nav-link[data-view]").forEach((item) => {
+    const active = item.dataset.view === state.view && item.hash !== "#failures";
+    item.classList.toggle("active", active);
+    if (active) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  });
+  document.querySelectorAll("[data-metric-filter]").forEach((item) => item.setAttribute("aria-pressed", String(item.dataset.metricFilter === state.metricFilter)));
+  const syncedAt = state.workspace.dashboard.generatedAt;
+  $("sync-time").dateTime = syncedAt;
+  $("sync-time").textContent = `Last synced ${formatDate(syncedAt)}`;
   $("notice").textContent = state.notice;
   const health = $("provider-health");
   if (health) {
@@ -205,17 +247,31 @@ function render() {
   const syncState = $("sync-state");
   if (syncState) {
     const errors = state.workspace.providerErrors?.length ?? 0;
-    syncState.innerHTML = `<span class="pulse"></span>${errors ? "Partial provider sync" : state.workspace.providers?.length ? "Live provider sync" : "Demo workspace"}`;
+    syncState.innerHTML = `<span class="pulse"></span>${errors ? "Partial provider sync" : state.workspace.providers?.length ? "Provider snapshot" : "Demo workspace"}`;
     syncState.classList.toggle("warning", Boolean(errors));
   }
   $("start-pipeline").hidden = Boolean(!state.config?.capabilities?.canStartPipeline || state.config?.hideWriteActions || state.config?.readOnly);
   $("simulate-event").hidden = Boolean(state.config?.capabilities && !state.config.capabilities.canSimulate);
 }
 
-async function loadWorkspace() {
-  const resourceNames = ["summary", "providers/status", "groups", "latest-pipelines", "pipelines", "projects", "schedules", "branches", "jobs", "artifacts"];
-  const resourceLimit = (name) => name === "pipelines" ? 100 : name === "latest-pipelines" || name === "projects" ? 50 : 25;
-  const responses = await Promise.all([fetch(apiUrl("/api/config")), ...resourceNames.map((name) => fetch(apiUrl(`/api/${name}?page=1&limit=${resourceLimit(name)}`))) ]);
+const pageItems = (payload) => Array.isArray(payload) ? payload : payload.items ?? [];
+const pageInfo = (payload) => ({ page: payload.page ?? 1, limit: payload.limit ?? payload.length, total: payload.total ?? payload.length, hasNext: Boolean(payload.hasNext) });
+
+function loadWorkspace() {
+  if (workspaceRequest) return workspaceRequest;
+  workspaceRequest = refreshWorkspace(browseRevision).finally(() => {
+    workspaceRequest = null;
+    render();
+  });
+  return workspaceRequest;
+}
+
+async function refreshWorkspace(revision) {
+  const resourceNames = ["summary", "providers/status", "groups", "latest-pipelines", "projects", "schedules", "branches", "jobs", "artifacts"];
+  const resourceLimit = (name) => name === "latest-pipelines" || name === "projects" ? 50 : 25;
+  const summaryParams = isPipelineView() ? pipelineParams() : new URLSearchParams({ limit: 100 });
+  summaryParams.set("includePipelines", "1");
+  const responses = await Promise.all([fetch(apiUrl("/api/config")), ...resourceNames.map((name) => fetch(apiUrl(name === "summary" ? `/api/summary?${summaryParams}` : `/api/${name}?page=1&limit=${resourceLimit(name)}`))) ]);
   const configResponse = responses[0];
   const resourceResponses = responses.slice(1);
   for (const response of [configResponse, ...resourceResponses]) {
@@ -226,9 +282,8 @@ async function loadWorkspace() {
   }
   const config = await configResponse.json();
   const resourceValues = await Promise.all(resourceResponses.map((response) => response.json()));
-  const [summary, providerStatus, groups, latestPipelines, pipelinesPage, projects, schedules, branches, jobs, artifacts] = resourceValues;
-  const pageItems = (payload) => Array.isArray(payload) ? payload : payload.items ?? [];
-  const pageInfo = (payload, fallback) => Array.isArray(payload) ? { page: 1, limit: payload.length, total: payload.length, hasNext: false } : { page: payload.page ?? 1, limit: payload.limit ?? fallback, total: payload.total ?? payload.items?.length ?? 0, hasNext: Boolean(payload.hasNext) };
+  if (revision !== browseRevision) return;
+  const [summary, providerStatus, groups, latestPipelines, projects, schedules, branches, jobs, artifacts] = resourceValues;
   const providerErrors = [...(summary.providerErrors ?? []), ...(providerStatus.providerErrors ?? [])];
   const uniqueProviderErrors = [...new Map(providerErrors.map((error) => [`${error.provider}:${error.projectId ?? ""}:${error.endpoint ?? ""}:${error.message ?? ""}`, error])).values()];
   const workspace = {
@@ -237,7 +292,7 @@ async function loadWorkspace() {
       deploymentTimeline: summary.deploymentTimeline ?? [],
       failureClusters: summary.failureClusters ?? [],
       generatedAt: summary.generatedAt,
-      pipelines: pageItems(pipelinesPage)
+      pipelines: pageItems(summary.firstPage)
     },
     groups: pageItems(groups),
     latestPipelines: pageItems(latestPipelines),
@@ -249,51 +304,89 @@ async function loadWorkspace() {
     providers: providerStatus.providers ?? config.providers ?? [],
     providerErrors: uniqueProviderErrors
   };
-  state.workspace = {
-    ...workspace,
-    dashboard: { ...workspace.dashboard, pipelines: workspace.dashboard?.pipelines ?? workspace.pipelines ?? [] },
-    latestPipelines: Array.isArray(workspace.latestPipelines) ? workspace.latestPipelines : [],
-    projects: Array.isArray(workspace.projects) ? workspace.projects : [],
-    schedules: Array.isArray(workspace.schedules) ? workspace.schedules : [],
-    branches: Array.isArray(workspace.branches) ? workspace.branches : [],
-    jobs: Array.isArray(workspace.jobs) ? workspace.jobs : [],
-    artifacts: Array.isArray(workspace.artifacts) ? workspace.artifacts : [],
-    groups: Array.isArray(workspace.groups) ? workspace.groups : []
-  };
-  state.pagination = Object.fromEntries(resourceNames.map((name, index) => [name === "providers/status" ? "providers" : name, pageInfo(resourceValues[index], resourceLimit(name))]));
+  state.workspace = workspace;
+  state.pipelineSnapshot = summary.pipelineSnapshot;
+  state.pagination = Object.fromEntries(resourceNames.map((name, index) => [name.replace("latest-pipelines", "latestPipelines"), pageInfo(resourceValues[index])]));
+  state.pagination.pipelines = pageInfo(summary.firstPage);
+  state.selectedRow = null;
+  pipelineQueryDirty = false;
   state.riskAlerts = summary.riskAlerts ?? [];
   state.policyBlocks = summary.policyBlocks ?? [];
   state.deliveryControls = summary.controls ?? [];
   if (!state.selected) state.selected = state.riskAlerts[0]?.id ?? state.workspace.dashboard.pipelines[0]?.id ?? null;
   state.config = config;
-  if (state.workspace.providerErrors.length) state.notice = `${state.workspace.providerErrors.length} provider request${state.workspace.providerErrors.length === 1 ? "" : "s"} failed; showing available data.`;
+  state.notice = state.workspace.providerErrors.length ? `${state.workspace.providerErrors.length} provider request${state.workspace.providerErrors.length === 1 ? "" : "s"} failed; showing available data.` : "";
   const version = state.config.version ?? state.workspace.version;
   if (version) document.querySelector(".version").textContent = `v${version} · Pipeline Atlas`;
-  render();
 }
 
-async function loadMorePipelines() {
-  const page = state.pagination.pipelines;
-  if (!page?.hasNext) return;
-  const response = await fetch(apiUrl(`/api/pipelines?page=${page.page + 1}&limit=${page.limit}`));
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error ?? "Unable to load more pipelines");
-  state.workspace.dashboard.pipelines.push(...(payload.items ?? []));
-  state.pagination.pipelines = pageInfo(payload, page.limit);
-  render();
+async function loadPipelinePage({ append = false } = {}) {
+  if (!state.workspace || !isPipelineView()) return;
+  const current = state.pagination.pipelines;
+  if (append && (!current?.hasNext || pipelineRequest || workspaceRequest || pipelineQueryDirty)) return;
+  pipelineRequest?.abort();
+  const request = new AbortController();
+  pipelineRequest = request;
+  const params = pipelineParams(append ? current.page + 1 : 1);
+  params.set("snapshot", state.pipelineSnapshot);
+  const revision = ++browseRevision;
+  renderTable();
+  try {
+    const response = await fetch(apiUrl(`/api/pipelines?${params}`), { signal: request.signal });
+    const payload = await response.json();
+    if (request.signal.aborted || revision !== browseRevision) return;
+    if (!response.ok) throw new Error(payload.error ?? "Unable to load pipelines");
+    const rows = state.workspace.dashboard.pipelines;
+    const next = append ? [...rows, ...payload.items] : payload.items;
+    if (new Set(next.map(({ id }) => id)).size !== next.length) throw new Error("Pipeline pages overlap. Use Refresh to start from the latest snapshot.");
+    state.workspace.dashboard.pipelines = next;
+    state.pagination.pipelines = pageInfo(payload);
+    pipelineQueryDirty = false;
+    if (!append) {
+      state.selected = payload.items[0]?.id;
+      state.selectedRow = null;
+    }
+    state.notice = "";
+  } catch (error) {
+    if (!request.signal.aborted) state.notice = error.message;
+  } finally {
+    if (pipelineRequest === request) {
+      pipelineRequest = null;
+      render();
+    }
+  }
 }
 
-async function loadAllPipelines() {
-  while (state.pagination.pipelines?.hasNext) await loadMorePipelines();
+function clearPendingQuery() {
+  clearTimeout(filterTimer);
+  filterTimer = null;
+  pipelineRequest?.abort();
+  pipelineRequest = null;
+  browseRevision++;
 }
 
-async function selectMetricFilter(filter) {
+function queryChanged(debounce = false) {
+  if (!state.workspace) return;
+  if (!isPipelineView()) return renderTable();
+  clearPendingQuery();
+  pipelineQueryDirty = true;
+  state.workspace.dashboard.pipelines = [];
+  state.pagination.pipelines = null;
+  if (!debounce) return loadPipelinePage();
+  filterTimer = setTimeout(() => {
+    filterTimer = null;
+    loadPipelinePage();
+  }, 180);
+  renderTable();
+}
+
+function selectMetricFilter(filter) {
+  if (!state.workspace) return;
+  resetFilters();
   state.metricFilter = filter;
   state.view = "pipelines";
-  state.status = "all";
-  state.search = "";
-  await loadAllPipelines();
   render();
+  queryChanged();
   document.querySelector("#pipelines")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -349,35 +442,69 @@ async function startPipeline() {
 
 document.addEventListener("click", async (event) => {
   const view = event.target.closest("[data-view]");
-  if (view) { state.view = view.dataset.view; state.search = ""; state.status = "all"; state.metricFilter = ""; state.group = ""; state.branch = ""; state.trigger = ""; state.topic = ""; state.failedJob = ""; state.sortKey = "updatedAt"; render(); return; }
+  if (view && state.workspace) {
+    clearPendingQuery();
+    resetFilters();
+    state.view = view.dataset.view;
+    state.metricFilter = "";
+    state.sortKey = "updatedAt";
+    state.sortDirection = "desc";
+    render();
+    if (isPipelineView()) queryChanged();
+    return;
+  }
   const sort = event.target.closest("[data-sort]");
-  if (sort) { state.sortDirection = state.sortKey === sort.dataset.sort && state.sortDirection === "asc" ? "desc" : "asc"; state.sortKey = sort.dataset.sort; renderTable(); return; }
+  if (sort) { state.sortDirection = state.sortKey === sort.dataset.sort && state.sortDirection === "asc" ? "desc" : "asc"; state.sortKey = sort.dataset.sort; queryChanged(); return; }
   const statusTab = event.target.closest("[data-status-tab]");
-  if (statusTab) { state.status = statusTab.dataset.statusTab; renderTable(); return; }
+  if (statusTab) { state.status = statusTab.dataset.statusTab; queryChanged(); return; }
   const groupTab = event.target.closest("[data-group-tab]");
-  if (groupTab) { state.group = groupTab.dataset.groupTab; $("group-filter").value = state.group; renderTable(); return; }
+  if (groupTab) { state.group = groupTab.dataset.groupTab; $("group-filter").value = state.group; queryChanged(); return; }
   const metricCard = event.target.closest("[data-metric-filter]");
-  if (metricCard) { selectMetricFilter(metricCard.dataset.metricFilter).catch((error) => { state.notice = error.message; render(); }); return; }
+  if (metricCard) { selectMetricFilter(metricCard.dataset.metricFilter); return; }
   const riskCard = event.target.closest("[data-risk-id]");
-  if (riskCard) { state.selected = riskCard.dataset.riskId; renderDetails(); $("controls")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+  if (riskCard) { state.selectedRow = null; state.selected = riskCard.dataset.riskId; renderDetails(); $("controls")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
   const row = event.target.closest("[data-row-id]");
   if (!row) return;
-  const item = [...(state.workspace[viewDefinitions[state.view]?.key ?? "pipelines"] ?? [])].find((entry) => entry.id === row.dataset.rowId);
+  const item = collectionForView(state.workspace, viewDefinitions[state.view]?.key ?? "pipelines").find((entry) => String(entry.id) === row.dataset.rowId);
   if (!item) return;
   const action = event.target.closest("[data-action]");
-  if (action) { event.stopPropagation(); await performAction(item, action.dataset.action); return; }
-  if (["overview", "pipelines", "latest"].includes(state.view)) { state.selected = item.id; renderDetails(); }
+  if (action && action.dataset.action !== "inspect") {
+    event.stopPropagation();
+    try { await performAction(item, action.dataset.action); } catch (error) { state.notice = error.message; render(); }
+    return;
+  }
+  if (isPipelineView() || state.view === "latest") {
+    state.selected = item.id;
+    state.selectedRow = item;
+    document.querySelector("tr.selected")?.classList.remove("selected");
+    row.classList.add("selected");
+    renderDetails();
+    if (action) $("controls").scrollIntoView({ block: "start" });
+  }
 });
 
-$("status-filter").addEventListener("change", (event) => { state.status = event.target.value; renderTable(); });
-$("search").addEventListener("input", (event) => { state.search = event.target.value; renderTable(); });
-$("group-filter").addEventListener("input", (event) => { state.group = event.target.value; renderTable(); });
-$("branch-filter").addEventListener("input", (event) => { state.branch = event.target.value; renderTable(); });
-$("trigger-filter").addEventListener("input", (event) => { state.trigger = event.target.value; renderTable(); });
-$("topic-filter").addEventListener("input", (event) => { state.topic = event.target.value; renderTable(); });
-$("failed-job-filter").addEventListener("input", (event) => { state.failedJob = event.target.value; renderTable(); });
-$("refresh").addEventListener("click", () => loadWorkspace().catch((error) => { state.notice = error.message; render(); }));
-$("load-more-pipelines")?.addEventListener("click", () => loadMorePipelines().catch((error) => { state.notice = error.message; render(); }));
+for (const [filter, id] of Object.entries(filterFields)) {
+  $(id).addEventListener(filter === "status" ? "change" : "input", (event) => {
+    state[filter] = event.target.value;
+    queryChanged(filter !== "status");
+  });
+}
+$("refresh").addEventListener("click", async () => {
+  clearPendingQuery();
+  try {
+    if (workspaceRequest) await workspaceRequest.catch(() => {});
+    await loadWorkspace();
+  } catch (error) {
+    state.notice = error.message;
+    render();
+  }
+});
+$("load-more-pipelines").addEventListener("click", () => loadPipelinePage({ append: true }));
+$("clear-metric").addEventListener("click", () => {
+  state.metricFilter = "";
+  render();
+  queryChanged();
+});
 $("export-csv").addEventListener("click", exportCsv);
 $("start-pipeline").addEventListener("click", () => startPipeline().catch((error) => { state.notice = error.message; render(); }));
 $ ("simulate-event").addEventListener("click", async () => {
@@ -399,5 +526,10 @@ $ ("simulate-event").addEventListener("click", async () => {
   }
 });
 
-setInterval(() => { if (document.visibilityState === "visible") loadWorkspace().catch(() => {}); }, 30_000);
+setInterval(() => {
+  const browsing = state.metricFilter || state.pagination.pipelines?.page > 1 || pipelineQueryDirty
+    || [...pipelineParams().keys()].some((key) => pipelineFilters.includes(key))
+    || state.sortKey !== "updatedAt" || state.sortDirection !== "desc";
+  if (document.visibilityState === "visible" && !browsing && !pipelineRequest) loadWorkspace().catch(() => {});
+}, 30_000);
 loadWorkspace().catch((error) => { $("notice").textContent = error.message; });
