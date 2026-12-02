@@ -77,6 +77,9 @@ tbody tr:hover { background: #f5f7ff; }
 .metric-card:nth-child(3) { background: linear-gradient(145deg, #fff, #fff0f2); border-color: #ffd2d8; }
 .metric-card:nth-child(4) { background: linear-gradient(145deg, #fff, #f1efff); border-color: #ddd6ff; }
 .metric-card strong { color: #0d1b35; }
+.metric-link { appearance: none; font: inherit; color: inherit; text-align: left; cursor: pointer; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+.metric-link:hover, .metric-link:focus-visible { transform: translateY(-3px); border-color: #7388ff; box-shadow: 0 16px 34px rgba(55, 75, 150, .16); outline: none; }
+.metric-link:focus-visible { box-shadow: 0 0 0 3px rgba(92, 112, 255, .28), 0 16px 34px rgba(55, 75, 150, .16); }
 .metric-top { color: #52647e; font-weight: 700; }
 .metric-note { color: #64748b; }
 .panel h3 { color: #0f1e3a; }

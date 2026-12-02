@@ -389,7 +389,7 @@ export function createConfiguredProviders(env = process.env) {
     maxBranchesPerProject: Number(env.GITLAB_MAX_BRANCHES_PER_PROJECT ?? 500),
     maxJobsPerProject: Number(env.GITLAB_MAX_JOBS_PER_PROJECT ?? 500),
     maxPages: Number(env.GITLAB_MAX_PAGES ?? 20),
-    concurrency: Number(env.GITLAB_REQUEST_CONCURRENCY ?? 8),
+    concurrency: Number(env.GITLAB_REQUEST_CONCURRENCY ?? 12),
     requestTimeoutMs: Number(env.GITLAB_REQUEST_TIMEOUT_MS ?? 30000)
   }));
   if ((requested.includes("github") || (!requested.length && hasGitHub)) && hasGitHub) configured.set("github", new GitHubClient({ baseUrl: env.GITHUB_BASE_URL ?? "https://api.github.com", token: env.GITHUB_TOKEN, owner: env.GITHUB_OWNER, organization: env.GITHUB_ORG, repositories: String(env.GITHUB_REPOS ?? "").split(",").map((value) => value.trim()).filter(Boolean), historyDays: Number(env.PIPELINE_HISTORY_DAYS ?? 30) }));

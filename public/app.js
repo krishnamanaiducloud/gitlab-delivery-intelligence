@@ -1,4 +1,4 @@
-const state = { workspace: null, config: null, view: "overview", search: "", status: "all", group: "", branch: "", trigger: "", topic: "", failedJob: "", sortKey: "updatedAt", sortDirection: "desc", selected: null, notice: "", pagination: {}, riskAlerts: [], policyBlocks: [], deliveryControls: [], favorites: new Set(JSON.parse(sessionStorage.getItem("pipeline-atlas-favorites") ?? "[]")), pinned: new Set(JSON.parse(sessionStorage.getItem("pipeline-atlas-pinned-pipelines") ?? "[]")) };
+const state = { workspace: null, config: null, view: "overview", search: "", status: "all", metricFilter: "", group: "", branch: "", trigger: "", topic: "", failedJob: "", sortKey: "updatedAt", sortDirection: "desc", selected: null, notice: "", pagination: {}, riskAlerts: [], policyBlocks: [], deliveryControls: [], favorites: new Set(JSON.parse(sessionStorage.getItem("pipeline-atlas-favorites") ?? "[]")), pinned: new Set(JSON.parse(sessionStorage.getItem("pipeline-atlas-pinned-pipelines") ?? "[]")) };
 const $ = (id) => document.getElementById(id);
 const basePath = document.querySelector('meta[name="base-path"]')?.content ?? "";
 const apiUrl = (path) => `${basePath}${path}`;
@@ -67,8 +67,9 @@ function currentRows() {
     const triggerMatch = !state.trigger || String(row.source ?? row.cron ?? "").toLowerCase().includes(state.trigger.toLowerCase());
     const topicMatch = !state.topic || (Array.isArray(row.topics) && row.topics.join(" ").toLowerCase().includes(state.topic.toLowerCase()));
     const failedJobMatch = !state.failedJob || (row.failedJobs ?? []).some((job) => `${job.name} ${job.status}`.toLowerCase().includes(state.failedJob.toLowerCase()));
+    const metricMatch = !state.metricFilter || (state.metricFilter === "success" && row.status === "success") || (state.metricFilter === "running" && row.status === "running") || (state.metricFilter === "failed" && ["failed", "canceled"].includes(row.status)) || (state.metricFilter === "risk" && row.risk?.level === "high") || (state.metricFilter === "blocked" && row.policy?.allowed === false) || (state.metricFilter === "deployments" && Number(row.deploys ?? 0) > 0);
     const favoriteMatch = state.view !== "favorites" || state.favorites.has(String(row.id));
-    return statusMatch && groupMatch && branchMatch && triggerMatch && topicMatch && failedJobMatch && favoriteMatch && (!query || text.includes(query));
+    return statusMatch && groupMatch && branchMatch && triggerMatch && topicMatch && failedJobMatch && metricMatch && favoriteMatch && (!query || text.includes(query));
   }).sort((a, b) => {
     const left = a[state.sortKey] ?? "";
     const right = b[state.sortKey] ?? "";
@@ -144,7 +145,8 @@ function renderTable() {
   const allRows = collectionForView(state.workspace, definition.key);
   const totalRows = state.pagination[definition.key]?.total ?? allRows.length;
   $("table-title").textContent = definition.label;
-  $("table-subtitle").textContent = `${rows.length} visible of ${totalRows} total`;
+  const metricLabels = { success: "successful pipelines", running: "active pipelines", failed: "failed or canceled pipelines", risk: "high-risk pipelines", blocked: "policy-blocked pipelines", deployments: "deployed pipelines" };
+  $("table-subtitle").textContent = `${rows.length} visible of ${totalRows} total${state.metricFilter ? ` · Filtered to ${metricLabels[state.metricFilter]}` : ""}`;
   $("table-head").innerHTML = definition.columns.map((key) => `<th><button class="sort-button" data-sort="${key}">${columnLabels[key]} ${state.sortKey === key ? (state.sortDirection === "asc" ? "↑" : "↓") : "↕"}</button></th>`).join("") + "<th>Actions</th>";
   $("table-rows").innerHTML = rows.length ? rows.map((row) => {
     const writeVisible = !state.config?.hideWriteActions;
@@ -281,6 +283,20 @@ async function loadMorePipelines() {
   render();
 }
 
+async function loadAllPipelines() {
+  while (state.pagination.pipelines?.hasNext) await loadMorePipelines();
+}
+
+async function selectMetricFilter(filter) {
+  state.metricFilter = filter;
+  state.view = "pipelines";
+  state.status = "all";
+  state.search = "";
+  await loadAllPipelines();
+  render();
+  document.querySelector("#pipelines")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 async function performAction(row, action) {
   if (action === "favorite") {
     const key = String(row.id);
@@ -333,13 +349,15 @@ async function startPipeline() {
 
 document.addEventListener("click", async (event) => {
   const view = event.target.closest("[data-view]");
-  if (view) { state.view = view.dataset.view; state.search = ""; state.status = "all"; state.group = ""; state.branch = ""; state.trigger = ""; state.topic = ""; state.failedJob = ""; state.sortKey = "updatedAt"; render(); return; }
+  if (view) { state.view = view.dataset.view; state.search = ""; state.status = "all"; state.metricFilter = ""; state.group = ""; state.branch = ""; state.trigger = ""; state.topic = ""; state.failedJob = ""; state.sortKey = "updatedAt"; render(); return; }
   const sort = event.target.closest("[data-sort]");
   if (sort) { state.sortDirection = state.sortKey === sort.dataset.sort && state.sortDirection === "asc" ? "desc" : "asc"; state.sortKey = sort.dataset.sort; renderTable(); return; }
   const statusTab = event.target.closest("[data-status-tab]");
   if (statusTab) { state.status = statusTab.dataset.statusTab; renderTable(); return; }
   const groupTab = event.target.closest("[data-group-tab]");
   if (groupTab) { state.group = groupTab.dataset.groupTab; $("group-filter").value = state.group; renderTable(); return; }
+  const metricCard = event.target.closest("[data-metric-filter]");
+  if (metricCard) { selectMetricFilter(metricCard.dataset.metricFilter).catch((error) => { state.notice = error.message; render(); }); return; }
   const riskCard = event.target.closest("[data-risk-id]");
   if (riskCard) { state.selected = riskCard.dataset.riskId; renderDetails(); $("controls")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
   const row = event.target.closest("[data-row-id]");

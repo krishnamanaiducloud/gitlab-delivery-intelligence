@@ -102,7 +102,7 @@ export class GitLabClient {
     const firstPage = asArray(await this.request(`${path}${separator}per_page=100&page=1`));
     if (maxPages <= 1 || firstPage.length < 100) return firstPage;
     const pageNumbers = Array.from({ length: maxPages - 1 }, (_, index) => index + 2);
-    const pages = await mapWithConcurrency(pageNumbers, Math.min(this.concurrency, 8), (page) => this.request(`${path}${separator}per_page=100&page=${page}`).then(asArray));
+    const pages = await mapWithConcurrency(pageNumbers, Math.min(this.concurrency, 12), (page) => this.request(`${path}${separator}per_page=100&page=${page}`).then(asArray));
     const values = [...firstPage];
     for (const batch of pages) {
       values.push(...batch);
