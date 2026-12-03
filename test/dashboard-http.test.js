@@ -67,3 +67,23 @@ test("301 runs page without duplicates and metric drill-downs use the summary sn
   assert.equal((await fetch(`${base}/api/pipelines?snapshot=expired`)).status, 409);
   assert.match(await (await fetch(base)).text(), /src="\/delivery\/app\.js"/);
 });
+
+test("SSO protects the dashboard and exposes both OpenShift and OIDC sign-in methods", { timeout: 15_000 }, async (t) => {
+  const app = spawn(process.execPath, ["server.js"], {
+    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, PORT: "0", BASE_PATH: "/delivery", SSO_ENABLED: "true", SSO_REQUIRED: "true", SSO_PROVIDERS: "openshift,oidc", SSO_SESSION_SECRET: "test-session-secret-for-pipeline-atlas", SSO_SECURE_COOKIE: "false", SSO_OIDC_ISSUER: "https://sso.example.test" }
+  });
+  t.after(async () => { if (app.exitCode === null && app.signalCode === null) { app.kill(); await once(app, "exit"); } });
+  const logs = createInterface({ input: app.stdout });
+  const [line] = await once(logs, "line");
+  const base = `http://127.0.0.1:${JSON.parse(line).port}/delivery`;
+  const session = await fetch(`${base}/api/auth/session`);
+  assert.equal(session.status, 200);
+  assert.deepEqual((await session.json()).providers, ["openshift", "oidc"]);
+  assert.equal((await fetch(`${base}/api/summary`)).status, 401);
+  const landing = await fetch(base, { redirect: "manual" });
+  assert.equal(landing.status, 302);
+  assert.match(landing.headers.get("location"), /\/delivery\/login/);
+  const login = await (await fetch(`${base}/login`)).text();
+  assert.match(login, /Continue with OpenShift/);
+  assert.match(login, /provider=oidc/);
+});

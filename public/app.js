@@ -1,4 +1,4 @@
-const state = { workspace: null, config: null, view: "overview", search: "", status: "all", metricFilter: "", group: "", branch: "", trigger: "", topic: "", failedJob: "", sortKey: "updatedAt", sortDirection: "desc", selected: null, notice: "", pagination: {}, riskAlerts: [], policyBlocks: [], deliveryControls: [], favorites: new Set(JSON.parse(sessionStorage.getItem("pipeline-atlas-favorites") ?? "[]")), pinned: new Set(JSON.parse(sessionStorage.getItem("pipeline-atlas-pinned-pipelines") ?? "[]")) };
+const state = { workspace: null, config: null, auth: null, view: "overview", search: "", status: "all", metricFilter: "", group: "", branch: "", trigger: "", topic: "", failedJob: "", sortKey: "updatedAt", sortDirection: "desc", selected: null, notice: "", pagination: {}, riskAlerts: [], policyBlocks: [], deliveryControls: [], favorites: new Set(JSON.parse(sessionStorage.getItem("pipeline-atlas-favorites") ?? "[]")), pinned: new Set(JSON.parse(sessionStorage.getItem("pipeline-atlas-pinned-pipelines") ?? "[]")) };
 const $ = (id) => document.getElementById(id);
 const basePath = document.querySelector('meta[name="base-path"]')?.content ?? "";
 const apiUrl = (path) => `${basePath}${path}`;
@@ -61,6 +61,24 @@ function riskBadge(risk) { return `<span class="risk ${escapeHtml(risk?.level ??
 function collectionForView(workspace, key) {
   if (key === "pipelines") return workspace?.dashboard?.pipelines ?? [];
   return Array.isArray(workspace?.[key]) ? workspace[key] : [];
+}
+
+function renderAuth() {
+  const greeting = $("greeting");
+  const hour = new Date().getHours();
+  const salutation = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const username = state.auth?.principal?.user;
+  if (greeting) greeting.textContent = username === undefined || username === null || String(username).trim() === "" ? `${salutation}, welcome` : `${salutation}, ${username}`;
+  const target = $("auth-actions");
+  if (!target) return;
+  if (state.auth?.authenticated) {
+    target.innerHTML = `<span class="user-pill" title="Signed-in identity">${escapeHtml(state.auth.principal.user)}</span><button class="ghost-button" data-auth-action="logout">Sign out</button>`;
+    return;
+  }
+  if (!state.config?.auth?.enabled) { target.textContent = ""; return; }
+  const loginUrls = state.auth?.loginUrls ?? {};
+  const labels = { openshift: "OpenShift", oidc: "SSO" };
+  target.innerHTML = (state.auth?.providers ?? Object.keys(loginUrls)).map((provider) => `<a class="ghost-button" href="${escapeHtml(loginUrls[provider] ?? apiUrl(`/oauth/start?provider=${provider}`))}">Sign in with ${labels[provider] ?? escapeHtml(provider)}</a>`).join("");
 }
 
 const viewDefinitions = {
@@ -220,6 +238,7 @@ function renderClusters() {
 
 function render() {
   if (!state.workspace) return;
+  renderAuth();
   renderMetrics(state.workspace.dashboard.metrics);
   renderRiskAlerts();
   renderDeliveryControls();
@@ -271,16 +290,18 @@ async function refreshWorkspace(revision) {
   const resourceLimit = (name) => name === "latest-pipelines" || name === "projects" ? 50 : 25;
   const summaryParams = isPipelineView() ? pipelineParams() : new URLSearchParams({ limit: 100 });
   summaryParams.set("includePipelines", "1");
-  const responses = await Promise.all([fetch(apiUrl("/api/config")), ...resourceNames.map((name) => fetch(apiUrl(name === "summary" ? `/api/summary?${summaryParams}` : `/api/${name}?page=1&limit=${resourceLimit(name)}`))) ]);
+  const responses = await Promise.all([fetch(apiUrl("/api/config")), fetch(apiUrl("/api/auth/session")), ...resourceNames.map((name) => fetch(apiUrl(name === "summary" ? `/api/summary?${summaryParams}` : `/api/${name}?page=1&limit=${resourceLimit(name)}`))) ]);
   const configResponse = responses[0];
-  const resourceResponses = responses.slice(1);
-  for (const response of [configResponse, ...resourceResponses]) {
+  const authResponse = responses[1];
+  const resourceResponses = responses.slice(2);
+  for (const response of [configResponse, authResponse, ...resourceResponses]) {
     if (response.ok) continue;
     let payload = {};
     try { payload = await response.json(); } catch { /* keep the useful fallback */ }
     throw new Error(payload.error ?? "Unable to load provider data");
   }
   const config = await configResponse.json();
+  const auth = await authResponse.json();
   const resourceValues = await Promise.all(resourceResponses.map((response) => response.json()));
   if (revision !== browseRevision) return;
   const [summary, providerStatus, groups, latestPipelines, projects, schedules, branches, jobs, artifacts] = resourceValues;
@@ -315,6 +336,7 @@ async function refreshWorkspace(revision) {
   state.deliveryControls = summary.controls ?? [];
   if (!state.selected) state.selected = state.riskAlerts[0]?.id ?? state.workspace.dashboard.pipelines[0]?.id ?? null;
   state.config = config;
+  state.auth = auth;
   state.notice = state.workspace.providerErrors.length ? `${state.workspace.providerErrors.length} provider request${state.workspace.providerErrors.length === 1 ? "" : "s"} failed; showing available data.` : "";
   const version = state.config.version ?? state.workspace.version;
   if (version) document.querySelector(".version").textContent = `v${version} · Pipeline Atlas`;
@@ -441,6 +463,14 @@ async function startPipeline() {
 }
 
 document.addEventListener("click", async (event) => {
+  const authAction = event.target.closest("[data-auth-action]");
+  if (authAction?.dataset.authAction === "logout") {
+    event.preventDefault();
+    const response = await fetch(apiUrl("/api/auth/logout"), { method: "POST" });
+    const result = await response.json().catch(() => ({}));
+    window.location.href = result.logoutUrl || apiUrl("/login");
+    return;
+  }
   const view = event.target.closest("[data-view]");
   if (view && state.workspace) {
     clearPendingQuery();

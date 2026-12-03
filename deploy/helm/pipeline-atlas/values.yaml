@@ -2,7 +2,7 @@ replicaCount: 2
 
 image:
   repository: docker.io/mohankrishna999/pipeline-atlas
-  tag: "0.0.13"
+  tag: "0.0.14"
   # Set this to the digest produced by the release build when digest pinning is required.
   digest: ""
   pullPolicy: IfNotPresent
@@ -14,6 +14,38 @@ fullnameOverride: ""
 # Leave empty for a root deployment. Set to /pipeline-atlas when a gateway
 # exposes the application below a path prefix.
 basePath: ""
+
+# Optional authentication boundary. When enabled, the sign-in page offers both
+# OpenShift OAuth and generic OIDC. Put SSO_SESSION_SECRET and the OIDC client
+# secret in secret.stringData or an existing Secret; never commit real values.
+sso:
+  enabled: false
+  required: false
+  providers:
+    - openshift
+    - oidc
+  publicOrigin: ""
+  secureCookie: true
+  sessionMaxAge: 8h
+  sessionIdleTimeout: 15m
+  logoutUrl: ""
+  openshift:
+    enabled: auto
+    apiUrl: https://kubernetes.default.svc
+    scopes: user:info
+    revalidateInterval: 5m
+    maxStale: 1h
+  oidc:
+    issuer: ""
+    clientId: ""
+    displayName: Corporate SSO
+    scopes:
+      - openid
+      - profile
+      - email
+      - groups
+    usernameClaim: preferred_username
+    groupsClaim: groups
 
 serviceAccount:
   create: true

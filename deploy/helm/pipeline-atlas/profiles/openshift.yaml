@@ -9,3 +9,14 @@ istio:
   enabled: false
 openshift:
   restrictedScc: true
+
+# Both cluster-native OpenShift OAuth and generic OIDC are available on the
+# sign-in page. Set the OIDC issuer/client values and provide both secrets in a
+# private values file before enabling this profile in a real cluster.
+sso:
+  enabled: true
+  required: true
+  providers:
+    - openshift
+    - oidc
+  publicOrigin: ""

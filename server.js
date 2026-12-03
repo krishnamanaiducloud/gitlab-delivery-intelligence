@@ -8,6 +8,7 @@ import { buildDemoWorkspace, buildDashboard, createSimulatedPipeline, demoPipeli
 import { createConfiguredProviders, mergeWorkspaces } from "./src/providers.js";
 import { normalizeCanonicalEvent, validateCanonicalEvent } from "./src/ingest.js";
 import { queryPipelines } from "./src/pipeline-query.js";
+import { AuthManager } from "./src/auth.js";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const publicRoot = path.join(root, "public");
@@ -31,6 +32,7 @@ let ingestedWorkspaces = [];
 const ingestionKeys = new Map();
 const pipelineSnapshots = new Map();
 const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("base64url");
+const auth = new AuthManager({ routeBasePath, log });
 
 const contentTypes = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml" };
 
@@ -165,9 +167,9 @@ async function serveStatic(response, pathname) {
 }
 
 async function handleApi(request, response, url) {
-  if (request.method === "GET" && (url.pathname === "/api/health" || url.pathname === "/health")) return writeJson(response, 200, { status: "ok", service: "pipeline-atlas", version, mode: remoteEnabled || ingestedWorkspaces.length ? "providers" : "demo", providers: [...new Set([...providers.map((provider) => provider.provider), ...ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)])] });
+  if (request.method === "GET" && (url.pathname === "/api/health" || url.pathname === "/health")) return writeJson(response, 200, { status: "ok", service: "pipeline-atlas", version, mode: remoteEnabled || ingestedWorkspaces.length ? "providers" : "demo", providers: [...new Set([...providers.map((provider) => provider.provider), ...ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)])], auth: auth.describe() });
   if (request.method === "GET" && url.pathname === "/api/config") {
-    return writeJson(response, 200, { version, mode: remoteEnabled || ingestedWorkspaces.length ? "providers" : "demo", basePath: routeBasePath || "/", providers: [...new Set([...providers.map((provider) => provider.provider), ...ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)])], cacheTtlSeconds, pipelineHistoryDays: Number(process.env.PIPELINE_HISTORY_DAYS ?? process.env.GITLAB_PIPELINE_HISTORY_DAYS ?? 5), readOnly: apiReadOnly, hideWriteActions: hideWriteActions || apiReadOnly, capabilities: { canSimulate: !remoteEnabled, canStartPipeline: !apiReadOnly, canMutatePipelines: !apiReadOnly, canMutateSchedules: !apiReadOnly }, policy: { maxRisk: Number(promotionPolicy.maxRisk ?? 70), blockCritical: promotionPolicy.blockCritical !== false, maxFailedTests: Number(promotionPolicy.maxFailedTests ?? 0) }, features: ["groups", "latest-pipelines", "pipelines", "schedules", "projects", "branches", "jobs", "artifacts", "sorting", "filtering", "topic-filters", "failed-job-filters", "csv-export", "favorites", "pinned-pipelines", "pipeline-actions", "schedule-actions", "start-pipeline", "artifact-downloads", "prometheus-metrics", "dora-metrics", "deployment-timeline", "security-evidence", "policy-gates", "multi-provider-aggregation", "universal-canonical-ingestion"] });
+    return writeJson(response, 200, { version, mode: remoteEnabled || ingestedWorkspaces.length ? "providers" : "demo", basePath: routeBasePath || "/", providers: [...new Set([...providers.map((provider) => provider.provider), ...ingestedWorkspaces.map((workspace) => workspace.dashboard?.pipelines?.[0]?.provider).filter(Boolean)])], cacheTtlSeconds, pipelineHistoryDays: Number(process.env.PIPELINE_HISTORY_DAYS ?? process.env.GITLAB_PIPELINE_HISTORY_DAYS ?? 5), readOnly: apiReadOnly, hideWriteActions: hideWriteActions || apiReadOnly, auth: auth.describe(), capabilities: { canSimulate: !remoteEnabled, canStartPipeline: !apiReadOnly, canMutatePipelines: !apiReadOnly, canMutateSchedules: !apiReadOnly }, policy: { maxRisk: Number(promotionPolicy.maxRisk ?? 70), blockCritical: promotionPolicy.blockCritical !== false, maxFailedTests: Number(promotionPolicy.maxFailedTests ?? 0) }, features: ["groups", "latest-pipelines", "pipelines", "schedules", "projects", "branches", "jobs", "artifacts", "sorting", "filtering", "topic-filters", "failed-job-filters", "csv-export", "favorites", "pinned-pipelines", "pipeline-actions", "schedule-actions", "start-pipeline", "artifact-downloads", "prometheus-metrics", "dora-metrics", "deployment-timeline", "security-evidence", "policy-gates", "multi-provider-aggregation", "universal-canonical-ingestion", "sso", "oidc", "openshift-oauth", "encrypted-http-only-session"] });
   }
   if (request.method === "GET" && url.pathname === "/metrics/prometheus") {
     const workspace = await getWorkspace();
@@ -316,6 +318,11 @@ const server = http.createServer(async (request, response) => {
   response.setHeader("x-frame-options", "DENY");
   response.setHeader("referrer-policy", "no-referrer");
   try {
+    const authHandled = await auth.handle(request, response, routeUrl);
+    if (authHandled !== false) return authHandled;
+    const principal = await auth.resolve(request, response);
+    request.auth = principal;
+    if (auth.required && !principal && !auth.isPublicPath(routePath)) return auth.requireLogin(request, response, routePath);
     if (routePath.startsWith("/api/") || routePath === "/metrics/prometheus" || routePath === "/health") {
       const handled = await handleApi(request, response, routeUrl);
       if (handled !== null) return handled;

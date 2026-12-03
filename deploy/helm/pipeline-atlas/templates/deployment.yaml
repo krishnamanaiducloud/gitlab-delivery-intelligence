@@ -25,7 +25,7 @@ spec:
       {{- end }}
     spec:
       serviceAccountName: {{ include "pipeline-atlas.serviceAccountName" . }}
-      automountServiceAccountToken: false
+      automountServiceAccountToken: {{ if and .Values.sso.enabled (has "openshift" .Values.sso.providers) }}true{{ else }}false{{ end }}
       imagePullSecrets:
         {{- toYaml .Values.imagePullSecrets | nindent 8 }}
       securityContext:
@@ -45,6 +45,54 @@ spec:
               value: "8080"
             - name: BASE_PATH
               value: {{ .Values.basePath | quote }}
+            - name: SSO_ENABLED
+              value: {{ .Values.sso.enabled | quote }}
+            - name: SSO_REQUIRED
+              value: {{ .Values.sso.required | quote }}
+            - name: SSO_PROVIDERS
+              value: {{ join "," .Values.sso.providers | quote }}
+            - name: SSO_PUBLIC_ORIGIN
+              value: {{ if .Values.sso.publicOrigin }}{{ .Values.sso.publicOrigin | quote }}{{ else if and .Values.route.enabled .Values.route.host }}{{ printf "https://%s" .Values.route.host | quote }}{{ else }}""{{ end }}
+            - name: SSO_SECURE_COOKIE
+              value: {{ .Values.sso.secureCookie | quote }}
+            - name: SSO_SESSION_MAX_AGE
+              value: {{ .Values.sso.sessionMaxAge | quote }}
+            - name: SSO_SESSION_IDLE_TIMEOUT
+              value: {{ .Values.sso.sessionIdleTimeout | quote }}
+            - name: SSO_LOGOUT_URL
+              value: {{ .Values.sso.logoutUrl | quote }}
+            - name: SSO_OPENSHIFT_ENABLED
+              value: {{ .Values.sso.openshift.enabled | quote }}
+            - name: SSO_OPENSHIFT_API_URL
+              value: {{ .Values.sso.openshift.apiUrl | quote }}
+            - name: SSO_OPENSHIFT_SCOPES
+              value: {{ .Values.sso.openshift.scopes | quote }}
+            - name: SSO_OPENSHIFT_REVALIDATE_INTERVAL
+              value: {{ .Values.sso.openshift.revalidateInterval | quote }}
+            - name: SSO_OPENSHIFT_MAX_STALE
+              value: {{ .Values.sso.openshift.maxStale | quote }}
+            - name: SSO_OPENSHIFT_SERVICE_ACCOUNT
+              value: {{ include "pipeline-atlas.serviceAccountName" . | quote }}
+            - name: SSO_OIDC_ISSUER
+              value: {{ .Values.sso.oidc.issuer | quote }}
+            - name: SSO_OIDC_CLIENT_ID
+              value: {{ .Values.sso.oidc.clientId | quote }}
+            - name: SSO_OIDC_DISPLAY_NAME
+              value: {{ .Values.sso.oidc.displayName | quote }}
+            - name: SSO_OIDC_SCOPES
+              value: {{ join " " .Values.sso.oidc.scopes | quote }}
+            - name: SSO_OIDC_USERNAME_CLAIM
+              value: {{ .Values.sso.oidc.usernameClaim | quote }}
+            - name: SSO_OIDC_GROUPS_CLAIM
+              value: {{ .Values.sso.oidc.groupsClaim | quote }}
+            {{- if and .Values.sso.enabled (has "openshift" .Values.sso.providers) }}
+            - name: NODE_EXTRA_CA_CERTS
+              value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            {{- end }}
             {{- with .Values.env }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

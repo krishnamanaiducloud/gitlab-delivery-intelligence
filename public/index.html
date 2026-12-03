@@ -33,10 +33,10 @@
       <main class="main" id="overview">
         <header class="hero-row">
           <div>
-            <h1>Delivery overview</h1>
+            <h1 id="greeting">Good morning, welcome</h1>
             <div class="hero-meta"><span id="sync-state" class="sync-pill"><span class="pulse"></span>Waiting for sync</span><span id="sync-summary">Loading pipelines</span><time id="sync-time"></time></div>
           </div>
-          <button id="simulate-event" class="ghost-button" hidden>+ Simulate event</button>
+          <div class="hero-actions"><div id="auth-actions"></div><button id="simulate-event" class="ghost-button" hidden>+ Simulate event</button></div>
         </header>
 
         <section class="metric-grid" aria-label="Delivery metrics">

@@ -56,6 +56,8 @@ a { color: var(--indigo); text-underline-offset: 3px; }
 .main { width: min(100%, 1520px); margin-inline: auto; padding: 32px clamp(16px, 3vw, 45px); }
 .hero-row, .panel-heading, .table-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .hero-row { margin-bottom: 25px; }
+.hero-actions, #auth-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.user-pill { display: inline-flex; align-items: center; min-height: 34px; padding: 0 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 700; }
 h1, h2, h4, p { margin: 0; }
 h1 { font-size: clamp(29px, 3.5vw, 45px); letter-spacing: -.055em; line-height: 1.12; }
 h2 { font-size: 19px; letter-spacing: -.026em; }
