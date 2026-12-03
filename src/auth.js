@@ -184,7 +184,7 @@ export class AuthManager {
     let issuer;
     let endpoint;
     if (provider === "openshift") {
-      endpoint = String(process.env.SSO_OPENSHIFT_API_URL ?? "https://kubernetes.default.svc").replace(/\/$/, "") + "/.well-known/oauth-authorization-server";
+      endpoint = String(process.env.SSO_OPENSHIFT_API_URL ?? "https://openshift.default.svc").replace(/\/$/, "") + "/.well-known/oauth-authorization-server";
     } else {
       issuer = String(process.env.SSO_OIDC_ISSUER ?? "").replace(/\/$/, "");
       if (!issuer) throw new Error("SSO_OIDC_ISSUER is required for OIDC");
