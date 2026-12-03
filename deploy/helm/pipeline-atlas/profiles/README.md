@@ -2,7 +2,7 @@
 
 The chart keeps cluster-specific behavior in values overlays. The application
 image and its restricted security context remain the same across profiles. The
-default production image is `0.0.17`. The current chart package is `0.0.17` and can
+default production image is `0.0.18`. The current chart package is `0.0.18` and can
 be pinned by digest after the release scan.
 
 ```sh

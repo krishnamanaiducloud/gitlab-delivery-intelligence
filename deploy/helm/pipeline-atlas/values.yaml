@@ -2,7 +2,7 @@ replicaCount: 2
 
 image:
   repository: docker.io/mohankrishna999/pipeline-atlas
-  tag: "0.0.17"
+  tag: "0.0.18"
   # Set this to the digest produced by the release build when digest pinning is required.
   digest: ""
   pullPolicy: IfNotPresent

@@ -5,6 +5,8 @@ const serviceAccountTokenFile = "/var/run/secrets/kubernetes.io/serviceaccount/t
 const serviceAccountNamespaceFile = "/var/run/secrets/kubernetes.io/serviceaccount/namespace";
 const serviceAccountCaFile = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt";
 const cookieLimit = 3800;
+const cookieChunkSize = 2500;
+const maxCookieChunks = 16;
 
 const truthy = (value) => ["1", "true", "yes", "on"].includes(String(value ?? "").toLowerCase());
 const durationSeconds = (value, fallback) => {
@@ -28,6 +30,17 @@ function parseCookieHeader(header = "") {
 function appendSetCookie(response, cookie) {
   const current = response.getHeader("set-cookie");
   response.setHeader("set-cookie", current ? [...(Array.isArray(current) ? current : [current]), cookie] : [cookie]);
+}
+
+function cookieValue(cookies, name) {
+  if (cookies[name]) return cookies[name];
+  const chunks = [];
+  for (let index = 0; index < maxCookieChunks; index += 1) {
+    const chunk = cookies[`${name}.${index}`];
+    if (chunk === undefined) break;
+    chunks.push(chunk);
+  }
+  return chunks.length ? chunks.join("") : "";
 }
 
 function encodeCookieValue(name, value, attributes) {
@@ -137,7 +150,15 @@ export class AuthManager {
     const attributes = ["Path=/", "HttpOnly", `SameSite=${sameSite}`];
     if (this.secureCookie) attributes.push("Secure");
     if (maxAge !== undefined) attributes.push(`Max-Age=${Math.max(0, Math.floor(maxAge))}`);
-    appendSetCookie(response, encodeCookieValue(name, value, attributes));
+    const text = String(value ?? "");
+    const chunks = text ? text.match(new RegExp(`.{1,${cookieChunkSize}}`, "g")) ?? [""] : [""];
+    const activeNames = chunks.map((_, index) => `${name}.${index}`);
+    const staleNames = [name, ...Array.from({ length: maxCookieChunks }, (_, index) => `${name}.${index}`)];
+    const deleteAttributes = [...attributes.filter((attribute) => !attribute.startsWith("Max-Age=")), "Max-Age=0"];
+    for (const staleName of staleNames) {
+      if (!activeNames.includes(staleName)) appendSetCookie(response, encodeCookieValue(staleName, "", deleteAttributes));
+    }
+    chunks.forEach((chunk, index) => appendSetCookie(response, encodeCookieValue(activeNames[index], chunk, attributes)));
   }
 
   clearCookie(response, name) {
@@ -263,7 +284,7 @@ export class AuthManager {
 
   async callback(request, response, url) {
     const cookies = parseCookieHeader(request.headers.cookie);
-    const state = this.open(cookies[this.stateCookieName], "oauth");
+    const state = this.open(cookieValue(cookies, this.stateCookieName), "oauth");
     this.clearCookie(response, this.stateCookieName);
     if (!state || state.expiresAt <= Math.floor(Date.now() / 1000) || !url.searchParams.get("state") || !equalText(state.state, url.searchParams.get("state"))) {
       return redirect(response, `${this.route("/login")}?error=${encodeURIComponent("The SSO sign-in expired or was invalid")}`);
@@ -277,7 +298,7 @@ export class AuthManager {
       const expiresAt = now + Math.min(this.maxAge, Number(token.expires_in ?? this.maxAge));
       const session = { user: identity.user, groups: identity.groups, provider: state.provider, token: state.provider === "openshift" ? token.access_token : "", issuedAt: now, lastSeen: now, validatedAt: now, expiresAt };
       const sealed = this.seal(session, "session");
-      if (sealed.length > cookieLimit) throw new Error("SSO session claims are too large");
+       if (sealed.length > cookieChunkSize * maxCookieChunks) throw new Error("SSO session claims exceed the supported cookie budget");
       this.setCookie(response, this.cookieName, sealed, { maxAge: expiresAt - now });
       return redirect(response, safeReturnPath(state.returnPath, this.routeBasePath || "/"));
     } catch (error) {
@@ -288,7 +309,7 @@ export class AuthManager {
 
   async resolve(request, response) {
     if (!this.enabled) return null;
-    const value = parseCookieHeader(request.headers.cookie)[this.cookieName];
+    const value = cookieValue(parseCookieHeader(request.headers.cookie), this.cookieName);
     const session = this.open(value, "session");
     const now = Math.floor(Date.now() / 1000);
     if (!session || session.expiresAt <= now || session.lastSeen + this.idleTimeout <= now) {
