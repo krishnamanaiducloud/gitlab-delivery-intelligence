@@ -2,7 +2,7 @@
 # dev package manager out of the image prevents scanner findings from entering
 # the deployable artifact; diagnostics are collected through Kubernetes logs and
 # ephemeral debug containers instead.
-FROM cgr.dev/chainguard/node:latest@sha256:7433beeb774f19e8b435f7028d2ceac9866b66b1b19ca90c433f39c44a7f531f
+FROM cgr.dev/chainguard/node:latest@sha256:d33f3c8d96a230358551e4fe707ea41aad4869cee6d139315e888daa455cda05
 WORKDIR /app
 COPY --chown=65532:65532 package.json server.js ./
 COPY --chown=65532:65532 src ./src
