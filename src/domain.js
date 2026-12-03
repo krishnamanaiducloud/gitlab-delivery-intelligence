@@ -305,10 +305,10 @@ export const demoBranches = [
 ];
 
 export const demoJobs = [
-  { id: "job-101", projectId: "project-102", project: "checkout-web", name: "browser-contract", stage: "test", status: "failed", durationSec: 312, runner: "linux-x86", artifacts: 1, startedAt: minutesAgo(42) },
-  { id: "job-102", projectId: "project-102", project: "checkout-web", name: "unit-tests", stage: "test", status: "success", durationSec: 88, runner: "linux-x86", artifacts: 0, startedAt: minutesAgo(43) },
-  { id: "job-103", projectId: "project-101", project: "payments-api", name: "deploy-production", stage: "deploy", status: "success", durationSec: 74, runner: "kubernetes", artifacts: 0, startedAt: minutesAgo(19) },
-  { id: "job-104", projectId: "project-103", project: "customer-profile", name: "build", stage: "build", status: "running", durationSec: 392, runner: "linux-arm64", artifacts: 1, startedAt: minutesAgo(9) }
+  { id: "job-101", pipelineId: "pipe-1841", projectId: "project-102", project: "checkout-web", name: "browser-contract", stage: "test", status: "failed", durationSec: 312, runner: "linux-x86", artifacts: 1, startedAt: minutesAgo(42) },
+  { id: "job-102", pipelineId: "pipe-1841", projectId: "project-102", project: "checkout-web", name: "unit-tests", stage: "test", status: "success", durationSec: 88, runner: "linux-x86", artifacts: 0, startedAt: minutesAgo(43) },
+  { id: "job-103", pipelineId: "pipe-1842", projectId: "project-101", project: "payments-api", name: "deploy-production", stage: "deploy", status: "success", durationSec: 74, runner: "kubernetes", artifacts: 0, startedAt: minutesAgo(19) },
+  { id: "job-104", pipelineId: "pipe-1840", projectId: "project-103", project: "customer-profile", name: "build", stage: "build", status: "running", durationSec: 392, runner: "linux-arm64", artifacts: 1, startedAt: minutesAgo(9) }
 ];
 
 export const demoArtifacts = [

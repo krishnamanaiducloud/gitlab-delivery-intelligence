@@ -68,6 +68,24 @@ test("301 runs page without duplicates and metric drill-downs use the summary sn
   assert.match(await (await fetch(base)).text(), /src="\/delivery\/app\.js"/);
 });
 
+test("pipeline job details are retrievable by pipeline identity", { timeout: 15_000 }, async (t) => {
+  const app = spawn(process.execPath, ["server.js"], {
+    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, PORT: "0" }
+  });
+  t.after(async () => { if (app.exitCode === null && app.signalCode === null) { app.kill(); await once(app, "exit"); } });
+  const logs = createInterface({ input: app.stdout });
+  const [line] = await once(logs, "line");
+  const base = `http://127.0.0.1:${JSON.parse(line).port}`;
+  const summary = await (await fetch(`${base}/api/summary?includePipelines=1`)).json();
+  const pipeline = summary.firstPage.items.find((item) => item.id === "pipe-1841");
+  assert.ok(pipeline);
+  const response = await fetch(`${base}/api/jobs?pipelineId=${encodeURIComponent(pipeline.pipelineId ?? pipeline.id)}&page=1&limit=100`);
+  assert.equal(response.status, 200);
+  const jobs = await response.json();
+  assert.equal(jobs.total, 2);
+  assert.deepEqual(jobs.items.map(({ id }) => id).sort(), ["job-101", "job-102"]);
+});
+
 test("SSO protects the dashboard and exposes both OpenShift and OIDC sign-in methods", { timeout: 15_000 }, async (t) => {
   const app = spawn(process.execPath, ["server.js"], {
     env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, PORT: "0", BASE_PATH: "/delivery", SSO_ENABLED: "true", SSO_REQUIRED: "true", SSO_PROVIDERS: "openshift,oidc", SSO_SESSION_SECRET: "test-session-secret-for-pipeline-atlas", SSO_SECURE_COOKIE: "false", SSO_OIDC_ISSUER: "https://sso.example.test" }

@@ -252,7 +252,15 @@ async function handleApi(request, response, url) {
       if (url.pathname === "/api/providers/status") return writeJson(response, 200, { providers: workspace.providers ?? [], providerErrors: workspace.providerErrors ?? [], projects: workspace.projects.length, pipelines: workspace.dashboard.pipelines.length, generatedAt: workspace.dashboard.generatedAt });
       if (url.pathname === "/api/failure-clusters") return writeJson(response, 200, workspace.dashboard.failureClusters);
       const key = url.pathname.slice("/api/".length);
-      const values = key === "pipelines" ? workspace.dashboard.pipelines : workspace[key];
+      let values = key === "pipelines" ? workspace.dashboard.pipelines : workspace[key];
+      if (key === "jobs" && url.searchParams.has("pipelineId")) {
+        const pipelineId = String(url.searchParams.get("pipelineId"));
+        const projectId = url.searchParams.get("projectId");
+        values = (values ?? []).filter((job) => {
+          const jobPipelineId = job.pipelineId ?? job.pipeline_id ?? job.runId ?? job.run_id ?? job.buildNumber;
+          return jobPipelineId !== undefined && String(jobPipelineId) === pipelineId && (!projectId || String(job.projectId ?? "") === String(projectId));
+        });
+      }
       return writeJson(response, 200, url.searchParams.has("page") || url.searchParams.has("limit") ? pageOf(values ?? [], url) : (values ?? []));
     } catch (error) {
       log("error", "workspace_request_failed", { path: url.pathname, classification: error.classification ?? "workspace_error", status: error.status ?? null, message: error.message });

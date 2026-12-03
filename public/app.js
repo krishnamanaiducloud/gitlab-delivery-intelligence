@@ -1,4 +1,4 @@
-const state = { workspace: null, config: null, auth: null, view: "overview", search: "", status: "all", metricFilter: "", group: "", branch: "", trigger: "", topic: "", failedJob: "", sortKey: "updatedAt", sortDirection: "desc", selected: null, notice: "", pagination: {}, riskAlerts: [], policyBlocks: [], deliveryControls: [], favorites: new Set(JSON.parse(sessionStorage.getItem("pipeline-atlas-favorites") ?? "[]")), pinned: new Set(JSON.parse(sessionStorage.getItem("pipeline-atlas-pinned-pipelines") ?? "[]")) };
+const state = { workspace: null, config: null, auth: null, view: "overview", search: "", status: "all", metricFilter: "", group: "", branch: "", trigger: "", topic: "", failedJob: "", sortKey: "updatedAt", sortDirection: "desc", selected: null, selectedRow: null, detailJobs: [], detailJobsKey: null, detailJobsLoading: false, notice: "", pagination: {}, riskAlerts: [], policyBlocks: [], deliveryControls: [], favorites: new Set(JSON.parse(sessionStorage.getItem("pipeline-atlas-favorites") ?? "[]")), pinned: new Set(JSON.parse(sessionStorage.getItem("pipeline-atlas-pinned-pipelines") ?? "[]")) };
 const $ = (id) => document.getElementById(id);
 const basePath = document.querySelector('meta[name="base-path"]')?.content ?? "";
 const apiUrl = (path) => `${basePath}${path}`;
@@ -61,6 +61,17 @@ function riskBadge(risk) { return `<span class="risk ${escapeHtml(risk?.level ??
 function collectionForView(workspace, key) {
   if (key === "pipelines") return workspace?.dashboard?.pipelines ?? [];
   return Array.isArray(workspace?.[key]) ? workspace[key] : [];
+}
+
+function pipelineIdentity(row) {
+  return `${row?.provider ?? ""}:${row?.projectId ?? ""}:${row?.pipelineId ?? row?.id ?? ""}`;
+}
+
+function jobBelongsToPipeline(job, pipeline) {
+  const jobPipelineId = job?.pipelineId ?? job?.pipeline_id ?? job?.runId ?? job?.run_id ?? job?.buildNumber;
+  const pipelineId = pipeline?.pipelineId ?? pipeline?.id;
+  if (jobPipelineId === undefined || pipelineId === undefined || String(jobPipelineId) !== String(pipelineId)) return false;
+  return !job?.projectId || !pipeline?.projectId || String(job.projectId) === String(pipeline.projectId);
 }
 
 function renderAuth() {
@@ -216,7 +227,10 @@ function renderTable() {
 }
 
 function renderDetails() {
-  const row = state.workspace?.dashboard?.pipelines.find((item) => item.id === state.selected) ?? state.riskAlerts.find((item) => item.id === state.selected) ?? state.selectedRow ?? state.workspace?.dashboard?.pipelines[0] ?? state.riskAlerts[0];
+  const allPipelines = [...(state.workspace?.dashboard?.pipelines ?? []), ...(state.workspace?.latestPipelines ?? []), ...(state.riskAlerts ?? [])];
+  const row = state.selectedRow && String(state.selectedRow.id) === String(state.selected)
+    ? state.selectedRow
+    : allPipelines.find((item) => String(item.id) === String(state.selected)) ?? allPipelines[0];
   if (!row) {
     $("detail-subtitle").textContent = "Select a pipeline to see its risk signals and policy decision.";
     $("detail-content").textContent = "";
@@ -225,10 +239,43 @@ function renderDetails() {
   $("detail-subtitle").textContent = `${row.project} · ${row.branch}`;
   const policyReasons = row.policy?.reasons ?? [];
   const reasons = [...(row.risk?.reasons ?? []), ...policyReasons.map((reason) => `Policy gate: ${reason}`)];
+  const identity = pipelineIdentity(row);
+  const jobs = state.detailJobsKey === identity ? state.detailJobs : (row.jobs ?? state.workspace?.jobs ?? []).filter((job) => jobBelongsToPipeline(job, row));
+  const jobsMarkup = state.detailJobsLoading && state.detailJobsKey === identity
+    ? `<p class="metric-note">Loading jobs for this pipeline...</p>`
+    : jobs.length
+      ? `<div class="detail-jobs" role="list">${jobs.map((job) => `<div class="detail-job" role="listitem"><div><b>${escapeHtml(job.name ?? job.job ?? "Job")}</b><small>${escapeHtml(job.stage ?? "pipeline")} · ${escapeHtml(job.runner ?? "runner")}</small></div><span>${statusBadge(job.status ?? "unknown")}</span><span>${formatDuration(job.durationSec)}</span></div>`).join("")}</div>`
+      : `<p class="metric-note">No jobs were returned for this pipeline.</p>`;
   const deployments = (row.productionDeployments ?? []).map((deployment) => `<div class="trace-line"><div><b>${escapeHtml(deployment.id)}</b><small>${escapeHtml(formatDate(deployment.deployedAt))} · ${deployment.failed === true ? "Required intervention" : deployment.failed === false ? "No intervention required" : "Outcome pending"}</small></div></div>`).join("");
   const outcome = row.policy ? (row.policy.allowed ? "Passes Atlas policy" : "Blocked by Atlas policy") : "Policy decision unavailable";
   $("detail-content").innerHTML = `<div class="trace-detail"><div class="trace-score"><span>${escapeHtml(row.risk?.score ?? "—")} / 100</span><strong>${escapeHtml(row.risk?.level ?? "unrated")} risk</strong><small>${outcome}</small></div>${reasons.map((reason) => `<div class="trace-line"><span class="trace-bullet"></span><b>${escapeHtml(reason)}</b></div>`).join("")}<p class="recommendation">${escapeHtml(row.risk?.recommendation)}</p></div>`;
+  $("detail-content").insertAdjacentHTML("beforeend", `<h4>Pipeline jobs <span class="detail-count">${jobs.length}</span></h4>${jobsMarkup}`);
   if (deployments) $("detail-content").insertAdjacentHTML("beforeend", `<h4>Production deployments</h4>${deployments}`);
+}
+
+async function loadDetailJobs(row) {
+  const identity = pipelineIdentity(row);
+  const pipelineId = row.pipelineId ?? row.id;
+  if (pipelineId === undefined || (state.detailJobsKey === identity && !state.detailJobsLoading)) return;
+  state.detailJobsKey = identity;
+  state.detailJobs = [];
+  state.detailJobsLoading = true;
+  renderDetails();
+  try {
+    const params = new URLSearchParams({ pipelineId: String(pipelineId), page: "1", limit: "100" });
+    if (row.projectId !== undefined) params.set("projectId", String(row.projectId));
+    const response = await fetch(apiUrl(`/api/jobs?${params}`));
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error ?? "Unable to load pipeline jobs");
+    if (state.selectedRow && pipelineIdentity(state.selectedRow) === identity) state.detailJobs = pageItems(payload);
+  } catch (error) {
+    if (state.selectedRow && pipelineIdentity(state.selectedRow) === identity) state.notice = `Pipeline jobs unavailable: ${error.message}`;
+  } finally {
+    if (state.detailJobsKey === identity) {
+      state.detailJobsLoading = false;
+      renderDetails();
+    }
+  }
 }
 
 function renderClusters() {
@@ -329,12 +376,12 @@ async function refreshWorkspace(revision) {
   state.pipelineSnapshot = summary.pipelineSnapshot;
   state.pagination = Object.fromEntries(resourceNames.map((name, index) => [name.replace("latest-pipelines", "latestPipelines"), pageInfo(resourceValues[index])]));
   state.pagination.pipelines = pageInfo(summary.firstPage);
-  state.selectedRow = null;
   pipelineQueryDirty = false;
   state.riskAlerts = summary.riskAlerts ?? [];
   state.policyBlocks = summary.policyBlocks ?? [];
   state.deliveryControls = summary.controls ?? [];
   if (!state.selected) state.selected = state.riskAlerts[0]?.id ?? state.workspace.dashboard.pipelines[0]?.id ?? null;
+  state.selectedRow = state.workspace.dashboard.pipelines.find((item) => String(item.id) === String(state.selected)) ?? state.riskAlerts.find((item) => String(item.id) === String(state.selected)) ?? state.workspace.dashboard.pipelines[0] ?? state.riskAlerts[0] ?? null;
   state.config = config;
   state.auth = auth;
   state.notice = state.workspace.providerErrors.length ? `${state.workspace.providerErrors.length} provider request${state.workspace.providerErrors.length === 1 ? "" : "s"} failed; showing available data.` : "";
@@ -492,7 +539,19 @@ document.addEventListener("click", async (event) => {
   const metricCard = event.target.closest("[data-metric-filter]");
   if (metricCard) { selectMetricFilter(metricCard.dataset.metricFilter); return; }
   const riskCard = event.target.closest("[data-risk-id]");
-  if (riskCard) { state.selectedRow = null; state.selected = riskCard.dataset.riskId; renderDetails(); $("controls")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+  if (riskCard) {
+    const item = state.riskAlerts.find((entry) => String(entry.id) === String(riskCard.dataset.riskId));
+    if (item) {
+      state.selected = item.id;
+      state.selectedRow = item;
+      state.detailJobsKey = null;
+      state.detailJobs = [];
+      loadDetailJobs(item);
+      renderDetails();
+    }
+    $("controls")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
   const row = event.target.closest("[data-row-id]");
   if (!row) return;
   const item = collectionForView(state.workspace, viewDefinitions[state.view]?.key ?? "pipelines").find((entry) => String(entry.id) === row.dataset.rowId);
@@ -506,9 +565,13 @@ document.addEventListener("click", async (event) => {
   if (isPipelineView() || state.view === "latest") {
     state.selected = item.id;
     state.selectedRow = item;
+    state.detailJobsKey = null;
+    state.detailJobs = [];
+    state.detailJobsLoading = false;
     document.querySelector("tr.selected")?.classList.remove("selected");
     row.classList.add("selected");
     renderDetails();
+    loadDetailJobs(item);
     if (action) $("controls").scrollIntoView({ block: "start" });
   }
 });

@@ -146,6 +146,12 @@ tbody tr:hover, tbody tr.selected { background: var(--indigo-wash); }
 .trace-score small { flex-basis: 100%; }
 .trace-line, .control-row, .cluster, .timeline-item { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .trace-line small, .control-row small, .cluster small, .timeline-item small { display: block; color: var(--muted); font-size: 12px; }
+.detail-jobs { border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.detail-job { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 9px 11px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.detail-job:last-child { border-bottom: 0; }
+.detail-job small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.detail-job > span:last-child { min-width: 48px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.detail-count { color: var(--muted); font-size: 12px; font-weight: 500; }
 .trace-bullet, .timeline-dot { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; background: #8c83eb; }
 .timeline-dot.success { background: var(--green); }
 .timeline-dot.failed { background: var(--red); }

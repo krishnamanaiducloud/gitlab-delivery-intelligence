@@ -63,8 +63,11 @@ export class GitHubClient {
 
   async listJobs(repository, runs) {
     const selected = runs.slice(0, 15);
-    const values = await Promise.all(selected.map((run) => this.request(`${this.repoPath(repository)}/actions/runs/${run.id}/jobs?per_page=100`).catch(() => ({ jobs: [] }))));
-    return values.flatMap((payload) => asArray(payload?.jobs));
+    const values = await Promise.all(selected.map(async (run) => {
+      const payload = await this.request(`${this.repoPath(repository)}/actions/runs/${run.id}/jobs?per_page=100`).catch(() => ({ jobs: [] }));
+      return asArray(payload?.jobs).map((job) => ({ ...job, pipelineId: job.run_id ?? job.pipeline_id ?? run.id }));
+    }));
+    return values.flat();
   }
 
   async listArtifacts(repository) {
@@ -160,6 +163,7 @@ export class GitHubClient {
         provider: this.provider,
         providerLabel: "GitHub Actions",
         jobId: job.id,
+        pipelineId: job.pipelineId ?? job.run_id ?? job.workflow_run_id,
         projectId,
         project: projectName,
         name: job.name,
@@ -327,7 +331,7 @@ export class JenkinsClient {
           webUrl: build.url ?? project.url,
           risk: calculateRisk({ status, failedTests: 0, flakyTests: 0, vulnerabilities: { critical: 0, high: 0 }, durationSec: Math.round((build.duration ?? 0) / 1000), changedFiles: 0 })
         });
-        jobs.push({ id: `${id}-job`, provider: this.provider, providerLabel: "Jenkins", jobId: build.number, projectId, project: projectName, name: projectName, stage: "pipeline", status, durationSec: Math.round((build.duration ?? 0) / 1000), runner: "Jenkins agent", artifacts: asArray(build.artifacts).length, startedAt: build.timestamp ? new Date(build.timestamp).toISOString() : null, webUrl: build.url ?? project.url });
+        jobs.push({ id: `${id}-job`, provider: this.provider, providerLabel: "Jenkins", jobId: build.number, pipelineId: build.number, projectId, project: projectName, name: projectName, stage: "pipeline", status, durationSec: Math.round((build.duration ?? 0) / 1000), runner: "Jenkins agent", artifacts: asArray(build.artifacts).length, startedAt: build.timestamp ? new Date(build.timestamp).toISOString() : null, webUrl: build.url ?? project.url });
         artifacts.push(...asArray(build.artifacts).map((artifact) => ({
           id: `jenkins-${projectId}-artifact-${build.number}-${artifact.relativePath ?? artifact.fileName}`,
           provider: this.provider,
