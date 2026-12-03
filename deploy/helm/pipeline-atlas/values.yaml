@@ -2,7 +2,7 @@ replicaCount: 2
 
 image:
   repository: docker.io/mohankrishna999/pipeline-atlas
-  tag: "0.0.16"
+  tag: "0.0.17"
   # Set this to the digest produced by the release build when digest pinning is required.
   digest: ""
   pullPolicy: IfNotPresent
@@ -16,13 +16,12 @@ fullnameOverride: ""
 basePath: ""
 
 # Optional authentication boundary. When enabled, the sign-in page offers both
-# OpenShift OAuth and generic OIDC. Put SSO_SESSION_SECRET and the OIDC client
-# secret in secret.stringData or an existing Secret; never commit real values.
+# OpenShift OAuth and generic OIDC. Helm creates the session signing Secret;
+# provide only the OIDC client secret in secret.stringData when OIDC is used.
 sso:
   enabled: false
   required: false
   providers:
-    - openshift
     - oidc
   publicOrigin: ""
   secureCookie: true

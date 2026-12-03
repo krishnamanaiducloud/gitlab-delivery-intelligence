@@ -2,7 +2,7 @@
 
 The Helm chart in `deploy/helm/pipeline-atlas` targets Kubernetes 1.25+, kind,
 EKS, Rancher, k3s, OpenShift, and Istio-enabled clusters. The chart version is
-`0.0.16` (application, chart, and image version); the same image and restricted security contract are used across the
+`0.0.17` (application, chart, and image version); the same image and restricted security contract are used across the
 profiles.
 
 ## Install a profile
@@ -24,7 +24,7 @@ follow the prefix.
 ```sh
 helm upgrade --install pipeline-atlas \
   oci://docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.16 \
+  --version 0.0.17 \
   --namespace pipeline-atlas --create-namespace
 ```
 

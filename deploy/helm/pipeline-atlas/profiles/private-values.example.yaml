@@ -16,6 +16,16 @@ istio:
     hosts:
       - pipeline-atlas.example.com
 
+# Generic OIDC works on upstream Kubernetes, EKS, Rancher, kind, k3s, and
+# Istio. The OpenShift profile adds OpenShift OAuth automatically.
+sso:
+  enabled: true
+  required: true
+  publicOrigin: https://pipeline-atlas.example.com
+  oidc:
+    issuer: https://sso.example.com/realms/platform
+    clientId: pipeline-atlas
+
 secret:
   create: true
   name: pipeline-atlas-providers
@@ -25,3 +35,4 @@ secret:
     GITLAB_API_TOKEN: replace-with-a-read-capable-gitlab-token
     # Optional; omit to discover accessible top-level groups.
     GITLAB_GROUP_ID: "12345"
+    SSO_OIDC_CLIENT_SECRET: replace-with-the-oidc-client-secret

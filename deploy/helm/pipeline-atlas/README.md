@@ -8,8 +8,8 @@ Artifact Hub lists this OCI chart, while Docker Hub stores the chart package:
 ```text
 Artifact Hub: https://artifacthub.io/packages/helm/pipeline-atlas-helm/pipeline-atlas-helm
 Chart:        oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm
-Version:      0.0.16
-Image:        docker.io/mohankrishna999/pipeline-atlas:0.0.16
+Version:      0.0.17
+Image:        docker.io/mohankrishna999/pipeline-atlas:0.0.17
 ```
 
 ## Install from Artifact Hub / OCI
@@ -22,7 +22,7 @@ helm registry login registry-1.docker.io -u mohankrishna999
 
 helm upgrade --install pipeline-atlas \
   oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.16 \
+  --version 0.0.17 \
   --namespace pipeline-atlas --create-namespace
 ```
 
@@ -42,14 +42,14 @@ Route host and provider Secret values:
 
 ```bash
 helm pull oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.16 --untar
+  --version 0.0.17 --untar
 
 cp pipeline-atlas-helm/profiles/openshift-simple.yaml pipeline-atlas-values.yaml
 # Edit route.host and secret.stringData in pipeline-atlas-values.yaml.
 
 helm upgrade --install pipeline-atlas \
   oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.16 \
+  --version 0.0.17 \
   --namespace pipeline-atlas --create-namespace \
   -f pipeline-atlas-values.yaml
 ```
@@ -58,16 +58,17 @@ The chart creates the OpenShift Route, Service, Deployment, ServiceAccount,
 provider Secret, and PodDisruptionBudget. It leaves UID allocation to the
 namespace `restricted-v2` SCC and does not create a custom SCC.
 
-### Dual SSO configuration
+### SSO configuration across Kubernetes platforms
 
-Set `sso.enabled: true`, `sso.required: true`, and keep both providers in the
-list to show both buttons on the sign-in page:
+Set `sso.enabled: true` and `sso.required: true`. Keep both providers on
+OpenShift to show both buttons; on standard Kubernetes, EKS, Rancher, kind,
+k3s, and Istio use only `oidc` because OpenShift OAuth is not present:
 
 ```yaml
 sso:
   enabled: true
   required: true
-  providers: [openshift, oidc]
+  providers: [oidc]
   publicOrigin: https://pipeline-atlas.apps.example.com
   oidc:
     issuer: https://sso.example.com/realms/platform
@@ -78,9 +79,9 @@ secret:
     SSO_OIDC_CLIENT_SECRET: replace-with-the-oidc-secret
 ```
 
-OpenShift OAuth and OIDC both use `/oauth/callback`. The chart registers the
-OpenShift callback against the generated ServiceAccount and mounts the
-projected service-account token only when OpenShift OAuth is enabled. The
+OIDC and OpenShift OAuth both use `/oauth/callback`. On OpenShift, the chart
+registers the OAuth callback against the generated ServiceAccount and mounts
+the projected service-account token only when OpenShift OAuth is enabled. The
 dashboard greeting is generated from the signed-in username, including numeric
 identities, and sessions use encrypted HttpOnly cookies. The chart generates and
 retains the signing Secret automatically; set `sso.sessionSecret.existingSecret`
@@ -108,7 +109,7 @@ Pull the chart to obtain the profile files:
 
 ```bash
 helm pull oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.16 --untar
+  --version 0.0.17 --untar
 cp pipeline-atlas-helm/profiles/private-values.example.yaml \
   pipeline-atlas-private-values.yaml
 # Edit the relevant host and secret.stringData values.
@@ -120,7 +121,7 @@ Use one profile with the same OCI command:
 export CHART_REF=oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm
 
 # Standard Kubernetes
-helm upgrade --install pipeline-atlas "$CHART_REF" --version 0.0.16 \
+helm upgrade --install pipeline-atlas "$CHART_REF" --version 0.0.17 \
   -n pipeline-atlas --create-namespace \
   -f pipeline-atlas-helm/profiles/kubernetes.yaml \
   -f pipeline-atlas-private-values.yaml
@@ -149,19 +150,19 @@ Other systems can send normalized events to `/api/ingest/<provider>` using
 ```bash
 helm show values \
   oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.16
+  --version 0.0.17
 
 helm template pipeline-atlas \
   oci://registry-1.docker.io/mohankrishna999/pipeline-atlas-helm \
-  --version 0.0.16 -n pipeline-atlas \
+  --version 0.0.17 -n pipeline-atlas \
   -f pipeline-atlas-private-values.yaml
 ```
 
 The production and debug images are published as:
 
 ```text
-docker.io/mohankrishna999/pipeline-atlas:0.0.16
-docker.io/mohankrishna999/pipeline-atlas:0.0.16-debug
+docker.io/mohankrishna999/pipeline-atlas:0.0.17
+docker.io/mohankrishna999/pipeline-atlas:0.0.17-debug
 ```
 
 ### Dashboard metrics
