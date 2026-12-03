@@ -96,11 +96,15 @@ spec:
             {{- with .Values.env }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
-          {{- if or .Values.secret.create .Values.secret.existingSecret .Values.envFrom }}
+          {{- if or .Values.secret.create .Values.secret.existingSecret .Values.envFrom .Values.sso.enabled }}
           envFrom:
             {{- if or .Values.secret.create .Values.secret.existingSecret }}
             - secretRef:
                 name: {{ include "pipeline-atlas.secretName" . }}
+            {{- end }}
+            {{- if .Values.sso.enabled }}
+            - secretRef:
+                name: {{ include "pipeline-atlas.ssoSecretName" . }}
             {{- end }}
             {{- with .Values.envFrom }}
             {{- toYaml . | nindent 12 }}

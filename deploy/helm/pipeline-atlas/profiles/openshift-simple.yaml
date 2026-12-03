@@ -34,6 +34,5 @@ secret:
     GITLAB_API_TOKEN: replace-with-a-read-capable-gitlab-token
     # Optional: omit this key to discover all top-level groups visible to the token.
     GITLAB_GROUP_ID: "12345"
-    SSO_SESSION_SECRET: replace-with-a-long-random-session-secret
     SSO_OIDC_CLIENT_SECRET: replace-with-the-oidc-client-secret
 

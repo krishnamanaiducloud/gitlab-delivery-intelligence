@@ -2,7 +2,7 @@ replicaCount: 2
 
 image:
   repository: docker.io/mohankrishna999/pipeline-atlas
-  tag: "0.0.14"
+  tag: "0.0.15"
   # Set this to the digest produced by the release build when digest pinning is required.
   digest: ""
   pullPolicy: IfNotPresent
@@ -29,6 +29,10 @@ sso:
   sessionMaxAge: 8h
   sessionIdleTimeout: 15m
   logoutUrl: ""
+  sessionSecret:
+    # Leave empty to let Helm create and retain a random signing Secret.
+    secretName: ""
+    existingSecret: ""
   openshift:
     enabled: auto
     apiUrl: https://kubernetes.default.svc

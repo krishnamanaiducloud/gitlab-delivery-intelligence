@@ -40,3 +40,13 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- include "pipeline-atlas.fullname" . }}
 {{- end }}
 {{- end }}
+
+{{- define "pipeline-atlas.ssoSecretName" -}}
+{{- if .Values.sso.sessionSecret.existingSecret }}
+{{- .Values.sso.sessionSecret.existingSecret | trunc 63 | trimSuffix "-" }}
+{{- else if .Values.sso.sessionSecret.secretName }}
+{{- .Values.sso.sessionSecret.secretName | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- printf "%s-sso" (include "pipeline-atlas.fullname" .) | trunc 63 | trimSuffix "-" }}
+{{- end }}
+{{- end }}
